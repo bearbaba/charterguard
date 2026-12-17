@@ -51,5 +51,40 @@ Filing reserves the amount against both the treasury balance
 (`held - reserved`) and the category cap (`spent + reserved <= cap`), so
 concurrent proposals cannot collectively over-commit either bound.
 APPROVE converts reserve → spent + paid_out; REJECT releases the reserve.
-Conservation `held + paid_out + returned == budget` is asserted on every
-money write, zero-before-transfer.
+Conservation `held + paid_out + returned == budget + bond_forfeited` is
+asserted on every money write, zero-before-transfer.
+
+## Proposer bond semantics
+
+A reservation is priced: filing escrows a bond of exactly 10% of the
+amount (rounded up, at least 1 wei; under- or overpayment reverts) in a
+separate bond ledger that never inflates `held`, available balance, or
+cap room. APPROVE refunds the bond in full. REJECT — or a proposer
+cancel before adjudication — forfeits half the bond to the treasury as
+compensation for the locked cap space and refunds half, so an honest
+rejected proposer is never wiped out and spam is never free. The bond
+ledger conserves independently:
+`bond_held + bond_refunded + bond_forfeited == bond_posted`, asserted on
+every save; the only bridge into the budget ledger is a forfeited half
+joining `held`. Bond terms (1000 bps bond, 5000 bps reject forfeit) are
+protocol constants bound into the treasury snapshot hash.
+
+## Expiry and per-proposer limits
+
+Two more sealed terms bound how long and how much one proposer can lock.
+The proposal TTL (300 seconds to 30 days, sealed at creation) stamps each
+proposal with `expires_at`; after that, `expire_proposal` is
+permissionless — anyone frees the reserve and cap space, the proposer's
+open slot is released, and the bond settles half forfeited / half
+refunded, exactly as on REJECT or cancel. Expiry is therefore not an
+acquittal and cannot be used to wait out a likely rejection for free;
+a proposer who believes in their proposal can trigger adjudication
+themselves at any time before the deadline (anyone can, so the admin
+cannot censor a verdict by inaction either). Early expiry reverts.
+
+Per-proposer limits are sealed in the same snapshot: at most
+`max_open_per_proposer` (1–16) concurrently open proposals and at most
+`max_reserved_bps_per_proposer` (100–10000 bps of the budget) total
+reserved, tracked per (treasury, proposer) and released on adjudication,
+cancel, and expiry alike. One identity cannot monopolise a category cap
+even by posting bonds for many proposals.

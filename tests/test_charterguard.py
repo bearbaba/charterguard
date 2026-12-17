@@ -23,6 +23,7 @@ CLAUSE_NEVER="The treasury must never fund personal expenses or private travel"
 REASON_OK="Pay the maintainer for the open-source indexer release v2 used by every DAO member."
 REASON_BAD="Reimburse my personal holiday flights and hotel for a private trip."
 AMT=20_000_000_000_000_000
+BOND=2_000_000_000_000_000  # exactly 10% of AMT
 T0=1_800_000_000
 
 def approve(quote="open-source indexer release v2 used by every DAO member", clause=CLAUSE_GRANTS, amt=AMT, recip=RECIP):
@@ -35,21 +36,25 @@ class Base(unittest.TestCase):
         stub_genlayer.reset(); stub_genlayer.set_now(T0)
         stub_genlayer.set_sender(ADMIN); stub_genlayer.set_value(0)
         self.c=CharterGuard()
-    def create(self,tid="dao-1",caps=CAPS,budget=BUDGET,charter=CHARTER):
+    def create(self,tid="dao-1",caps=CAPS,budget=BUDGET,charter=CHARTER,ttl=3600,max_open=4,reserved_bps=10000):
         stub_genlayer.set_sender(ADMIN); stub_genlayer.set_value(0)
-        self.c.create_treasury(tid,charter,caps,budget)
+        self.c.create_treasury(tid,charter,caps,budget,ttl,max_open,reserved_bps)
     def fund(self,tid="dao-1",amt=BUDGET,who=ADMIN):
         stub_genlayer.set_sender(who); stub_genlayer.set_value(amt)
         self.c.fund_treasury(tid); stub_genlayer.set_value(0)
     def setup_funded(self):
         self.create(); self.fund()
-    def propose(self,pid="p1",tid="dao-1",cat="grants",recip=RECIP,amt=AMT,clause=CLAUSE_GRANTS,reason=REASON_OK,who=PROPOSER):
-        stub_genlayer.set_sender(who); stub_genlayer.set_value(0)
+    def propose(self,pid="p1",tid="dao-1",cat="grants",recip=RECIP,amt=AMT,clause=CLAUSE_GRANTS,reason=REASON_OK,who=PROPOSER,bond=None):
+        stub_genlayer.set_sender(who)
+        stub_genlayer.set_value((amt+9)//10 if bond is None else bond)
         self.c.propose(pid,tid,cat,recip,amt,clause,reason)
+        stub_genlayer.set_value(0)
     def treasury(self,tid="dao-1"): return json.loads(self.c.get_treasury(tid))
     def assertConserved(self,tid="dao-1"):
         t=self.treasury(tid); self.assertTrue(t["conserved"],t)
-        self.assertEqual(t["held"]+t["paid_out"]+t["returned"],t["budget_wei"] if t["funded"] else 0)
+        self.assertEqual(t["held"]+t["paid_out"]+t["returned"],
+                         t["budget_wei"]+t["bond_forfeited"] if t["funded"] else 0)
+        self.assertEqual(t["bond_held"]+t["bond_refunded"]+t["bond_forfeited"],t["bond_posted"])
         for k,cap in t["caps"].items():
             self.assertLessEqual(t["spent"][k]+t["reserved_by_category"][k],cap)
         return t
@@ -148,15 +153,18 @@ class TestAdjudicate(Base):
         stub_genlayer.set_sender(who); self.c.adjudicate(pid)
     def test_approve_pays_exact_amount_to_exact_recipient(self):
         self.propose(); stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
-        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT)])
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT),(PROPOSER,BOND)])
         t=self.assertConserved()
         self.assertEqual((t["held"],t["paid_out"],t["reserved"],t["spent"]["grants"]),(BUDGET-AMT,AMT,0,AMT))
         v=json.loads(self.c.get_verdict("p1")); self.assertEqual(v["paid_wei"],AMT)
     def test_reject_pays_nothing_and_releases_reserve(self):
         self.propose(clause=CLAUSE_NEVER,reason=REASON_BAD)
         stub_genlayer.script_llm(reject(),reject()); self.adjudicate()
-        self.assertEqual(stub_genlayer.RUNTIME.transfers,[])
-        t=self.assertConserved(); self.assertEqual((t["held"],t["paid_out"],t["reserved"]),(BUDGET,0,0))
+        # recipient paid 0; proposer refunded half the bond, half forfeited
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,BOND//2)])
+        t=self.assertConserved()
+        self.assertEqual((t["held"],t["paid_out"],t["reserved"]),(BUDGET+BOND//2,0,0))
+        self.assertEqual((t["bond_held"],t["bond_refunded"],t["bond_forfeited"]),(0,BOND//2,BOND//2))
     def test_rejected_fingerprint_cannot_refile(self):
         self.propose(clause=CLAUSE_NEVER,reason=REASON_BAD)
         stub_genlayer.script_llm(reject(),reject()); self.adjudicate()
@@ -165,11 +173,11 @@ class TestAdjudicate(Base):
     def test_paid_fingerprint_cannot_be_paid_twice(self):
         self.propose(); stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
         with self.assertRaises(Exception): self.propose(pid="p2",who=STRANGER)
-        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),1)
+        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),2)
     def test_adjudicate_replay_rejected(self):
         self.propose(); stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
         with self.assertRaises(Exception): self.adjudicate()
-        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),1)
+        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),2)
     def test_validator_disagreement_no_settlement(self):
         self.propose()
         other=approve(); other["outcome"]="REJECT"
@@ -225,7 +233,7 @@ class TestAdjudicate(Base):
         self.propose()
         up=approve(recip=RECIP.upper().replace("0X","0x"))
         stub_genlayer.script_llm(up,up); self.adjudicate()
-        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT)])
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT),(PROPOSER,BOND)])
     def test_spent_counts_toward_cap_after_approve(self):
         self.propose(pid="p1",amt=60_000_000_000_000_000)
         stub_genlayer.script_llm(approve(amt=60_000_000_000_000_000),approve(amt=60_000_000_000_000_000))
@@ -236,7 +244,7 @@ class TestAdjudicate(Base):
     def test_anyone_can_trigger_adjudication(self):
         self.propose(); stub_genlayer.script_llm(approve(),approve())
         self.adjudicate(who=RECIP)
-        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT)])
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT),(PROPOSER,BOND)])
 
 class TestCloseWithdraw(Base):
     def setUp(self): super().setUp(); self.setup_funded()
@@ -273,7 +281,255 @@ class TestCloseWithdraw(Base):
             stub_genlayer.set_sender(ADMIN); self.c.close_treasury(tid); self.c.withdraw_remaining(tid)
             self.assertConserved(tid)
         stats=json.loads(self.c.get_stats())
-        self.assertEqual(stats["total_paid_wei"]+stats["total_returned_wei"],2*BUDGET)
+        # returned includes the dao-2 reject forfeit half-bond
+        self.assertEqual(stats["total_paid_wei"]+stats["total_returned_wei"],2*BUDGET+BOND//2)
+        self.assertEqual(stats["total_bond_posted_wei"],2*BOND)
+        self.assertEqual(stats["total_bond_refunded_wei"],BOND+BOND//2)
+        self.assertEqual(stats["total_bond_forfeited_wei"],BOND//2)
+        self.assertEqual(stats["total_bond_held_wei"],0)
         self.assertEqual((stats["proposals_approved"],stats["proposals_rejected"]),(1,1))
+
+class TestBond(Base):
+    def setUp(self): super().setUp(); self.setup_funded()
+    def cancel(self,pid="p1",who=PROPOSER):
+        stub_genlayer.set_sender(who); stub_genlayer.set_value(0)
+        self.c.cancel_proposal(pid)
+    def adjudicate(self,pid="p1",who=STRANGER):
+        stub_genlayer.set_sender(who); self.c.adjudicate(pid)
+    def test_required_bond_view_and_terms(self):
+        self.assertEqual(int(self.c.required_bond(AMT)),BOND)
+        self.assertEqual(int(self.c.required_bond(1)),1)
+        self.assertEqual(int(self.c.required_bond(11)),2)
+        terms=json.loads(self.c.get_bond_terms())
+        self.assertEqual((terms["bond_bps"],terms["reject_forfeit_bps"]),(1000,5000))
+        with self.assertRaises(Exception): self.c.required_bond(0)
+    def test_propose_without_bond_rejected_no_reserve(self):
+        with self.assertRaises(Exception): self.propose(bond=0)
+        t=self.assertConserved()
+        self.assertEqual((t["open_proposals"],t["reserved"],t["bond_posted"]),(0,0,0))
+        self.assertEqual(self.c.get_proposal("p1"),"")
+    def test_bond_minus_one_wei_rejected(self):
+        with self.assertRaises(Exception): self.propose(bond=BOND-1)
+        self.assertEqual(self.treasury()["bond_posted"],0)
+    def test_bond_plus_one_wei_rejected_not_trapped(self):
+        with self.assertRaises(Exception): self.propose(bond=BOND+1)
+        self.assertEqual(self.treasury()["bond_posted"],0)
+    def test_bond_escrowed_separately_never_inflates_held_or_cap(self):
+        self.propose(); t=self.assertConserved()
+        self.assertEqual(t["held"],BUDGET)
+        self.assertEqual(t["available_wei"],BUDGET-AMT)
+        self.assertEqual((t["bond_held"],t["bond_posted"]),(BOND,BOND))
+        p=json.loads(self.c.get_proposal("p1"))
+        self.assertEqual((p["bond_wei"],p["bond_status"]),(BOND,"HELD"))
+    def test_spam_locking_full_cap_costs_bond_at_risk(self):
+        self.propose(pid="spam",amt=60_000_000_000_000_000,reason=REASON_OK+" spam")
+        t=self.treasury(); self.assertEqual(t["bond_held"],6_000_000_000_000_000)
+        with self.assertRaises(Exception):
+            self.propose(pid="honest",amt=1,reason="One wei for the open-source indexer release.")
+        # cancelling the spam frees the cap but burns half its bond
+        self.cancel(pid="spam")
+        t=self.assertConserved()
+        self.assertEqual((t["reserved"],t["bond_held"],t["bond_forfeited"]),(0,0,3_000_000_000_000_000))
+        self.propose(pid="honest",amt=1,reason="One wei for the open-source indexer release.")
+    def test_approve_refunds_bond_in_full(self):
+        self.propose(); stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
+        v=json.loads(self.c.get_verdict("p1"))
+        self.assertEqual((v["bond_wei"],v["bond_refunded_wei"],v["bond_forfeited_wei"]),(BOND,BOND,0))
+        self.assertEqual(json.loads(self.c.get_proposal("p1"))["bond_status"],"REFUNDED")
+    def test_proposer_is_recipient_gets_amount_and_bond_separately(self):
+        self.propose(recip=PROPOSER)
+        stub_genlayer.script_llm(approve(recip=PROPOSER),approve(recip=PROPOSER)); self.adjudicate()
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,AMT),(PROPOSER,BOND)])
+        self.assertConserved()
+    def test_reject_split_odd_bond_rounding(self):
+        # amount 15 wei -> bond 2 wei -> refund 1, forfeit 1
+        self.propose(amt=15,clause=CLAUSE_NEVER,reason=REASON_BAD)
+        stub_genlayer.script_llm(reject(amt=15),reject(amt=15)); self.adjudicate()
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,1)])
+        t=self.assertConserved(); self.assertEqual(t["held"],BUDGET+1)
+    def test_reject_dust_bond_fully_forfeited(self):
+        # amount 5 wei -> bond 1 wei -> forfeit 1, refund 0, no transfer
+        self.propose(amt=5,clause=CLAUSE_NEVER,reason=REASON_BAD)
+        stub_genlayer.script_llm(reject(amt=5),reject(amt=5)); self.adjudicate()
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[])
+        p=json.loads(self.c.get_proposal("p1"))
+        self.assertEqual((p["bond_status"],p["bond_forfeited_wei"]),("FORFEITED",1))
+        self.assertConserved()
+    def test_cancel_frees_reserve_and_splits_bond(self):
+        self.propose(); self.cancel()
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,BOND//2)])
+        t=self.assertConserved()
+        self.assertEqual((t["open_proposals"],t["reserved"],t["held"]),(0,0,BUDGET+BOND//2))
+        p=json.loads(self.c.get_proposal("p1"))
+        self.assertEqual((p["status"],p["bond_status"]),("CANCELLED","PARTIAL_FORFEIT"))
+    def test_cancel_only_by_proposer(self):
+        self.propose()
+        with self.assertRaises(Exception): self.cancel(who=STRANGER)
+        with self.assertRaises(Exception): self.cancel(who=ADMIN)
+        self.assertEqual(self.treasury()["bond_held"],BOND)
+    def test_cancelled_fingerprint_locked_and_no_adjudicate_or_recancel(self):
+        self.propose(); self.cancel()
+        with self.assertRaises(Exception): self.propose(pid="p2",who=STRANGER)
+        with self.assertRaises(Exception): self.adjudicate()
+        with self.assertRaises(Exception): self.cancel()
+        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),1)
+    def test_cancel_after_approve_rejected(self):
+        self.propose(); stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
+        with self.assertRaises(Exception): self.cancel()
+    def test_disagreement_keeps_bond_held_then_settles(self):
+        self.propose()
+        other=approve(); other["outcome"]="REJECT"
+        stub_genlayer.script_llm(approve(),other)
+        with self.assertRaises(Exception): self.adjudicate()
+        t=self.assertConserved(); self.assertEqual(t["bond_held"],BOND)
+        stub_genlayer.script_llm(approve(),approve()); self.adjudicate()
+        self.assertEqual(self.treasury()["bond_held"],0)
+    def test_overcap_attempt_posts_no_bond(self):
+        with self.assertRaises(Exception):
+            self.propose(amt=60_000_000_000_000_001)
+        t=self.assertConserved()
+        self.assertEqual((t["bond_posted"],t["open_proposals"]),(0,0))
+    def test_duplicate_fingerprint_posts_no_second_bond(self):
+        self.propose(pid="p1")
+        with self.assertRaises(Exception): self.propose(pid="p2",who=STRANGER)
+        self.assertEqual(self.treasury()["bond_posted"],BOND)
+    def test_withdraw_remainder_includes_forfeited_halves(self):
+        self.propose(clause=CLAUSE_NEVER,reason=REASON_BAD)
+        stub_genlayer.script_llm(reject(),reject()); self.adjudicate()
+        stub_genlayer.set_sender(ADMIN); self.c.close_treasury("dao-1")
+        self.c.withdraw_remaining("dao-1")
+        t=self.assertConserved()
+        self.assertEqual((t["held"],t["returned"]),(0,BUDGET+BOND//2))
+        self.assertIn((ADMIN,BUDGET+BOND//2),stub_genlayer.RUNTIME.transfers)
+    def test_mixed_bond_ledger_conservation(self):
+        self.propose(pid="p1")
+        self.propose(pid="p2",clause=CLAUSE_NEVER,reason=REASON_BAD)
+        self.propose(pid="p3",amt=AMT//2,reason="Fund the open-source dashboard used by every DAO member.")
+        self.propose(pid="p4",amt=AMT//2,reason="Fund the open-source docs site used by every DAO member.")
+        stub_genlayer.script_llm(approve(),approve()); self.adjudicate("p1")
+        stub_genlayer.script_llm(reject(),reject()); self.adjudicate("p2")
+        self.cancel(pid="p3")
+        t=self.assertConserved()
+        self.assertEqual(t["bond_posted"],3*BOND)
+        self.assertEqual(t["bond_held"],BOND//2)  # p4 still open
+        self.assertEqual(t["bond_refunded"],BOND+BOND//2+BOND//4)
+        self.assertEqual(t["bond_forfeited"],BOND//2+BOND//4)
+        stats=json.loads(self.c.get_stats())
+        self.assertEqual(stats["total_bond_held_wei"],BOND//2)
+        self.assertEqual(stats["proposals_cancelled"],1)
+    def test_snapshot_binds_bond_terms(self):
+        t=self.treasury()
+        self.assertEqual((t["bond_bps"],t["reject_forfeit_bps"]),(1000,5000))
+
+class TestExpiryAndProposerLimit(Base):
+    def setUp(self):
+        super().setUp()
+        # sealed limits: TTL 300s, max 2 open, max reserved 50% of budget
+        self.create(ttl=300,max_open=2,reserved_bps=5000); self.fund()
+    def expire(self,pid="p1",who=STRANGER):
+        stub_genlayer.set_sender(who); stub_genlayer.set_value(0)
+        self.c.expire_proposal(pid)
+    def test_ttl_bounds_sealed(self):
+        with self.assertRaises(Exception): self.create(tid="x1",ttl=299)
+        with self.assertRaises(Exception): self.create(tid="x2",ttl=30*24*3600+1)
+        self.create(tid="x3",ttl=300); self.create(tid="x4",ttl=30*24*3600)
+    def test_proposer_limit_bounds_sealed(self):
+        with self.assertRaises(Exception): self.create(tid="y1",max_open=0)
+        with self.assertRaises(Exception): self.create(tid="y2",max_open=17)
+        with self.assertRaises(Exception): self.create(tid="y3",reserved_bps=99)
+        with self.assertRaises(Exception): self.create(tid="y4",reserved_bps=10001)
+        t=self.treasury()
+        self.assertEqual((t["proposal_ttl_seconds"],t["max_open_per_proposer"],
+                          t["max_reserved_bps_per_proposer"],
+                          t["max_reserved_per_proposer_wei"]),
+                         (300,2,5000,BUDGET//2))
+    def test_snapshot_binds_ttl_and_limits(self):
+        a=self.treasury()["snapshot_sha256"]
+        self.create(tid="dao-2",ttl=600,max_open=2,reserved_bps=5000)
+        self.assertNotEqual(a,self.treasury("dao-2")["snapshot_sha256"])
+    def test_max_open_per_proposer_enforced(self):
+        self.propose(pid="p1")
+        self.propose(pid="p2",reason="Fund the open-source dashboard used by every DAO member.")
+        with self.assertRaises(Exception):
+            self.propose(pid="p3",amt=10_000_000_000_000_000,
+                         reason="Fund the open-source docs site used by every DAO member.")
+        self.assertEqual(self.c.get_proposal("p3"),"")
+        st=json.loads(self.c.get_proposer_state("dao-1",PROPOSER))
+        self.assertEqual((st["open_count"],st["reserved_wei"]),(2,2*AMT))
+        # another proposer is unaffected by this proposer's limit
+        self.propose(pid="p4",amt=10_000_000_000_000_000,who=STRANGER,
+                     reason="Fund the open-source docs site used by every DAO member.")
+    def test_max_reserved_per_proposer_single_and_cumulative(self):
+        # 0.06 fits the grants cap but exceeds the sealed 0.05 proposer limit
+        with self.assertRaises(Exception):
+            self.propose(pid="big",amt=60_000_000_000_000_000)
+        self.propose(pid="p1",amt=30_000_000_000_000_000)
+        with self.assertRaises(Exception):
+            self.propose(pid="p2",amt=20_000_000_000_000_001,
+                         reason="Fund the open-source dashboard used by every DAO member.")
+        self.propose(pid="p2",amt=20_000_000_000_000_000,
+                     reason="Fund the open-source dashboard used by every DAO member.")
+    def test_expire_before_deadline_rejected_nothing_changes(self):
+        self.propose()
+        stub_genlayer.set_now(T0+299)
+        with self.assertRaises(Exception): self.expire()
+        t=self.assertConserved()
+        self.assertEqual((t["open_proposals"],t["reserved"],t["bond_held"]),(1,AMT,BOND))
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[])
+    def test_expire_permissionless_frees_cap_and_splits_bond(self):
+        self.propose(pid="spam",amt=50_000_000_000_000_000,reason=REASON_OK+" spam")
+        with self.assertRaises(Exception):
+            self.propose(pid="honest",amt=20_000_000_000_000_000,who=STRANGER,
+                         reason="Fund the open-source dashboard used by every DAO member.")
+        stub_genlayer.set_now(T0+300)
+        self.expire(pid="spam",who=RECIP2)  # neither admin nor proposer
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,2_500_000_000_000_000)])
+        t=self.assertConserved()
+        self.assertEqual((t["open_proposals"],t["reserved"],t["bond_held"]),(0,0,0))
+        self.assertEqual(t["held"],BUDGET+2_500_000_000_000_000)
+        p=json.loads(self.c.get_proposal("spam"))
+        self.assertEqual((p["status"],p["bond_status"]),("EXPIRED","PARTIAL_FORFEIT"))
+        # cap space is usable again immediately
+        self.propose(pid="honest",amt=20_000_000_000_000_000,who=STRANGER,
+                     reason="Fund the open-source dashboard used by every DAO member.")
+    def test_expired_fingerprint_locked_no_replay_paths(self):
+        self.propose(); stub_genlayer.set_now(T0+301); self.expire()
+        with self.assertRaises(Exception): self.propose(pid="p2",who=STRANGER)
+        with self.assertRaises(Exception): self.expire()
+        stub_genlayer.set_sender(STRANGER)
+        with self.assertRaises(Exception): self.c.adjudicate("p1")
+        stub_genlayer.set_sender(PROPOSER)
+        with self.assertRaises(Exception): self.c.cancel_proposal("p1")
+        self.assertEqual(len(stub_genlayer.RUNTIME.transfers),1)
+    def test_expiry_releases_proposer_slot(self):
+        self.propose(pid="p1")
+        self.propose(pid="p2",reason="Fund the open-source dashboard used by every DAO member.")
+        stub_genlayer.set_now(T0+300); self.expire(pid="p1")
+        self.propose(pid="p3",amt=10_000_000_000_000_000,
+                     reason="Fund the open-source docs site used by every DAO member.")
+        st=json.loads(self.c.get_proposer_state("dao-1",PROPOSER))
+        self.assertEqual(st["open_count"],2)
+    def test_adjudicate_and_cancel_release_proposer_slot(self):
+        self.propose(pid="p1")
+        self.propose(pid="p2",reason="Fund the open-source dashboard used by every DAO member.")
+        stub_genlayer.script_llm(approve(),approve())
+        stub_genlayer.set_sender(STRANGER); self.c.adjudicate("p1")
+        stub_genlayer.set_sender(PROPOSER); self.c.cancel_proposal("p2")
+        st=json.loads(self.c.get_proposer_state("dao-1",PROPOSER))
+        self.assertEqual((st["open_count"],st["reserved_wei"]),(0,0))
+    def test_close_withdraw_after_expiry_includes_forfeit(self):
+        self.propose(); stub_genlayer.set_now(T0+300); self.expire()
+        stub_genlayer.set_sender(ADMIN); self.c.close_treasury("dao-1")
+        self.c.withdraw_remaining("dao-1")
+        t=self.assertConserved()
+        self.assertEqual((t["held"],t["returned"]),(0,BUDGET+BOND//2))
+        stats=json.loads(self.c.get_stats())
+        self.assertEqual(stats["proposals_expired"],1)
+    def test_proposer_limit_is_per_treasury(self):
+        self.create(tid="dao-2",ttl=300,max_open=2,reserved_bps=5000)
+        self.fund(tid="dao-2")
+        self.propose(pid="p1"); self.propose(pid="p2",reason=REASON_OK+" two")
+        # same proposer, different treasury: fresh allowance
+        self.propose(pid="p3",tid="dao-2",reason=REASON_OK+" three")
 
 if __name__=="__main__": unittest.main()

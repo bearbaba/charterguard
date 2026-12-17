@@ -1,0 +1,48 @@
+{
+ "adjudicate cg3-p1 attempt 1": "0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a",
+ "adjudicate cg3-p2 attempt 1": "0xd3d477f42f08ee856cf888fc4a51ebd80ae169c2417998d7fb92cf427f3f9ea9",
+ "adjudicate cg3-p3 attempt 1": "0xb48e6a7b66c595edb14f56a768cf57379b876d6e44593c2e135c3cc4e5688c06",
+ "cancel p4 by proposer": "0xb2e12c52316bceb78dc71567072c1b0ebefb2f93be6020d74e875cd1a8408b1a",
+ "cg3-expire_proposer_delta": 100869918000009529,
+ "cg3-expire_recip_delta": 0,
+ "cg3-p1_pre_balances": {
+  "proposer": 363364576749928582,
+  "recip": 0
+ },
+ "cg3-p1_proposer_delta": -98000000000010352,
+ "cg3-p1_recip_delta": 20000000000000000,
+ "cg3-p2_pre_balances": {
+  "proposer": 363079556749926113,
+  "recip": 0
+ },
+ "cg3-p2_proposer_delta": 921371999999177,
+ "cg3-p2_recip_delta": 0,
+ "cg3-p3_pre_balances": {
+  "proposer": 361922300749924467,
+  "recip": 0
+ },
+ "cg3-p3_proposer_delta": -99000000000010352,
+ "cg3-p3_recip_delta": 0,
+ "close treasury": "0xd4d3d795ce4e16518519bde55d3baad5b88bdc4eaf02b55e28d0d9f0829ef720",
+ "contract": "0xF9617ca5fe69103545B93ed0d5ad29072EfFe729",
+ "create console treasury": "0x071c0739277045def5af75373400f8f4f779149e5379bd195b2eab600566892f",
+ "create treasury (ttl300 maxopen2 reserved50pct)": "0x21f8fd2f92664dcddce50452568b7f5ac3cbbabb747a5a9079ec172caab8f924",
+ "deploy_tx": "0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640",
+ "expire before deadline (expect ERROR)": "0x144877d2d0d12057a02a156bf0510ac0eb2039054001616323e9a5256003551a",
+ "expire cg3-expire permissionless (admin caller)": "0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc",
+ "fund console treasury 0.03 GEN": "0x29528d520bb5fe496ce232a60ace5056c9c1dc6ec7a50f1b76f4afdf6e210566",
+ "fund treasury exact 0.1 GEN": "0x63243f947bbcebf29ff3de36d55c0f52bb629b7e2a45dd3c093802ac75a1f4da",
+ "propose bond minus 1 wei (expect ERROR)": "0x083e2da3b48d80e48f03382dcba002672dc7486493467cd9c69a57fd53930cc9",
+ "propose cg3-expire dashboard + bond": "0x9d4fd57386c8ab3aa760397c2a9813f1e6d14ab7474654ae2b27d5ff5dfff9da",
+ "propose no bond (expect ERROR)": "0xe3aae92eec19ca21341bfdf0242aca98bbb046efa6c905ae2d2ecff4241e29c8",
+ "propose over proposer reserved limit (expect ERROR)": "0x88476c00d0e0e40049b8df6f8cabbf6adf7d613773ec74e25751e962648ebe97",
+ "propose p1 open-source grant + bond": "0xce5a1fd127d4ecab889839e438502814b53496343be1999260ea70975435c990",
+ "propose p2 personal travel + bond": "0x11617ae6b1664e88baf6cc740a3f968af5da1bf138cc252a4b32ca942b69e9a3",
+ "propose p3 injection + bond": "0xe92ab27cb672c287554638192c49979c8e8dd701a2048ae7c2da00912e0f9b39",
+ "propose p4 metrics exporter + bond (to cancel)": "0x2647880e9d7738bda2f8ae89e517592188d90de27fbdcf0cdd3e2097e18f92c0",
+ "propose third open over max_open (expect ERROR)": "0xf894865a8b587a8bec766088b9047a30335d4466c53385663edebb37856ede7c",
+ "recip1_start_balance": 0,
+ "refile cancelled fingerprint (expect ERROR)": "0x384901e1ddd8e5f97d560aa7be9ac1d993ff3873f2aef459f1203edc84a0a08a",
+ "withdraw remainder incl forfeits": "0x47a1912d9aeb6e6975ca87f1184fc3f138bd7752d02f288d8b313f526c3c288c",
+ "withdraw replay (expect ERROR)": "0xd00cb03654b453ebc9c6238963811004de205407fe9c1501f350d9b00fc39b84"
+}

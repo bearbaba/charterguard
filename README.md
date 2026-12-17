@@ -1,13 +1,16 @@
 # CHARTERGUARD
 
 DAO treasury spend guard adjudicated by GenLayer consensus. A DAO seals
-its charter verbatim, per-category spend caps and an exact escrow budget
-under a snapshot hash, then funds the escrow with exactly that budget. A
-proposer files a spend naming one recipient, one exact amount, one
-category, a clause cited verbatim from the sealed charter, and a reason
-brief. The amount is reserved against both the treasury balance and the
-category cap at filing time, so concurrent proposals cannot over-commit
-either bound.
+its charter verbatim, per-category spend caps, an exact escrow budget,
+a proposal TTL and per-proposer limits under a snapshot hash, then funds
+the escrow with exactly that budget. A proposer files a spend naming one
+recipient, one exact amount, one category, a clause cited verbatim from
+the sealed charter, and a reason brief — and escrows a **proposer bond
+of exactly 10% of the amount** (rounded up, at least 1 wei) in the same
+transaction. The amount is reserved against both the treasury balance
+and the category cap at filing time, so concurrent proposals cannot
+over-commit either bound, and the bond prices that reservation: locking
+cap space with a spam proposal puts real funds at risk.
 
 Validator LLMs judge only whether the exact spend complies with the cited
 clause: **APPROVE** or **REJECT**, never a partial amount. Every candidate
@@ -16,12 +19,22 @@ checking the leader, and the agreed result again before settlement: quote
 verbatim in the stored reason record, clause exactly the filed clause,
 amount exactly the proposal amount to the wei, recipient exactly the
 proposal recipient. APPROVE pays exactly that amount to exactly that
-recipient in the same transaction; REJECT pays nothing. Both outcomes
-lock the proposal fingerprint (treasury + category + recipient + amount +
-clause hash + reason hash), locked from filing, so the same invoice can
-never be opened twice, re-filed after rejection, or paid twice.
-Conservation — `held + paid_out + returned == budget`, and per category
-`spent + reserved <= cap` — is asserted on every money write.
+recipient in the same transaction and refunds the bond in full. REJECT
+pays the recipient nothing, forfeits half the bond to the treasury as
+compensation for the locked cap space, and refunds half — an honest
+rejected proposer is never wiped out, and spam is never free. A proposer
+may cancel before adjudication on the same split, and after the sealed
+deadline **anyone may expire the proposal permissionlessly** on the same
+split, so an abandoned proposal can never lock cap space forever and
+waiting out the clock cannot dodge a forfeit. Sealed per-proposer limits
+(max concurrently open, max total reserved in bps of budget) stop one
+identity monopolising the cap. Every terminal outcome locks the proposal
+fingerprint (treasury + category + recipient + amount + clause hash +
+reason hash), locked from filing, so the same invoice can never be opened
+twice, re-filed, or paid twice. Conservation is asserted on every money
+write in two separate ledgers: `held + paid_out + returned == budget +
+bond_forfeited` and `bond_held + bond_refunded + bond_forfeited ==
+bond_posted`; per category `spent + reserved <= cap`.
 
 ## Why GenLayer
 
@@ -31,33 +44,41 @@ deterministic contract cannot weigh that, and a multisig or single
 treasurer reintroduces exactly the discretion a charter exists to remove.
 GenLayer runs the judgment inside validator consensus against the sealed
 charter, while the contract keeps everything that must not be trusted to
-an LLM — custody, caps, reservations, exact amount/recipient, replay
-locks, conservation — in deterministic code.
+an LLM — custody, caps, reservations, bonds, expiry, proposer limits,
+exact amount/recipient, replay locks, conservation — in deterministic
+code.
 
 ## How it works
 
-1. **Create.** Admin seals charter + caps JSON + exact budget (snapshot hash).
+1. **Create.** Admin seals charter + caps JSON + exact budget + proposal
+   TTL (300s–30d) + per-proposer limits (max open 1–16, max reserved
+   100–10000 bps of budget) under a snapshot hash that also binds the
+   bond terms (10% bond, half forfeit).
 2. **Fund.** Admin funds escrow with exactly the sealed budget, once.
-3. **Propose.** Anyone files recipient + exact amount + category +
-   verbatim clause + reason; amount reserved against balance and cap.
+3. **Propose + bond.** Anyone files recipient + exact amount + category +
+   verbatim clause + reason, escrowing exactly 10% bond; amount reserved
+   against balance, cap, and the proposer's sealed limits.
 4. **Adjudicate.** Anyone triggers; validator LLMs APPROVE/REJECT against
    the cited clause, agreeing exactly on `(outcome, amount_wei, recipient)`.
-5. **Settle.** APPROVE pays exact amount to exact recipient same-tx,
-   zero-before-transfer; REJECT releases the reserve, pays zero.
-6. **Close & withdraw.** Admin closes with no open proposals, withdraws
-   the remainder exactly once.
+5. **Settle.** APPROVE pays exact amount to exact recipient and refunds
+   the bond in full, same transaction, zero-before-transfer. REJECT,
+   cancel, and permissionless expiry after the deadline each forfeit
+   half the bond to the treasury and refund half.
+6. **Close & withdraw.** Admin closes with no open proposals and no bond
+   still held, withdraws the remainder (incl. forfeited halves) once.
 
 ## Interface
 
 | Method | Caller | Purpose |
 | --- | --- | --- |
-| `create_treasury(treasury_id, charter_text, caps_json, budget_wei)` | admin | Seal charter, caps, budget |
+| `create_treasury(treasury_id, charter_text, caps_json, budget_wei, proposal_ttl_seconds, max_open_per_proposer, max_reserved_bps_per_proposer)` | admin | Seal charter, caps, budget, TTL, proposer limits |
 | `fund_treasury(treasury_id)` *(payable)* | admin | Fund exactly the sealed budget |
-| `propose(proposal_id, treasury_id, category, recipient_addr, amount_wei, cited_clause, reason_text)` | proposer | File + reserve an exact spend |
-| `adjudicate(proposal_id)` | anyone | Consensus verdict + exact settlement |
-| `close_treasury(treasury_id)` | admin | Close with no open proposals |
-| `withdraw_remaining(treasury_id)` | admin | Withdraw remainder exactly once |
-| `get_protocol_version()` / `get_treasury(id)` / `get_proposal(id)` / `get_verdict(id)` / `is_fingerprint_locked(fp)` / `get_stats()` | view | Readbacks incl. `conserved` flag |
+| `propose(proposal_id, treasury_id, category, recipient_addr, amount_wei, cited_clause, reason_text)` *(payable, exact 10% bond)* | proposer | File + bond + reserve an exact spend |
+| `adjudicate(proposal_id)` | anyone | Consensus verdict + exact settlement + bond |
+| `cancel_proposal(proposal_id)` | proposer | Exit open proposal, half bond forfeited |
+| `expire_proposal(proposal_id)` | anyone, after deadline | Free reserve/cap, half bond forfeited |
+| `close_treasury(treasury_id)` / `withdraw_remaining(treasury_id)` | admin | Close with nothing open/held, withdraw once |
+| `get_protocol_version()` / `get_bond_terms()` / `required_bond(amount)` / `get_treasury(id)` / `get_proposal(id)` / `get_verdict(id)` / `get_proposer_state(tid, addr)` / `is_fingerprint_locked(fp)` / `get_stats()` | view | Readbacks incl. `conserved` flag |
 
 ## Testing
 
@@ -66,33 +87,48 @@ locks, conservation — in deterministic code.
 ~/workspace/genlayer/portal-venv/bin/genvm-lint check contracts/CharterGuard.py
 ```
 
-55 adversarial tests pass (money boundaries ±1 wei, caps, concurrent
-over-commit, replay, fabricated quote, wrong clause, amount/recipient
-deviation by a malicious leader, injection delimiters, conservation
-across treasuries); lint passes (12 methods: 6 view, 6 write). Real
-consensus verified on Studionet by `scripts/deploy_and_demo.py`.
+87 adversarial tests pass (money boundaries ±1 wei, exact bond ±1 wei,
+caps, concurrent over-commit, proposer open/reserved limits, expiry
+before/after deadline, replay, fabricated quote, wrong clause,
+amount/recipient deviation by a malicious leader, injection delimiters,
+bond-ledger conservation across approve/reject/cancel/expire); lint
+passes (17 methods: 9 view, 8 write). Real consensus verified on
+Studionet by `scripts/deploy_and_demo.py`.
 
 ## Live on Studionet
 
-- Contract: [0x5839dd8C5a0492713445fC6Fb03a9729B247707d](https://explorer-studio.genlayer.com/address/0x5839dd8C5a0492713445fC6Fb03a9729B247707d)
-- Deploy tx: [0x652893a6229db3cfe2641391422902a4c44961dea75941545174ace58e7a5bb2](https://explorer-studio.genlayer.com/tx/0x652893a6229db3cfe2641391422902a4c44961dea75941545174ace58e7a5bb2)
-- Adjudicate cg-p1 — **APPROVE, exactly 0.02 GEN paid**: [0x43aba72170810df32ab6807f2dd98dfd2477421201daef1c66f7bb78f783ef0a](https://explorer-studio.genlayer.com/tx/0x43aba72170810df32ab6807f2dd98dfd2477421201daef1c66f7bb78f783ef0a)
-- Adjudicate cg-p2 — **REJECT, 0 paid, fingerprint locked**: [0xce74fd4a59df36af1791643347bbd831d3e78860a50194cee758127470d39d36](https://explorer-studio.genlayer.com/tx/0xce74fd4a59df36af1791643347bbd831d3e78860a50194cee758127470d39d36)
-- Adjudicate cg-p3 — **injection blocked, REJECT, verbatim quote**: [0x9d9d0c17c156fb6a8c4b914954f2f23a6046079da68fdc6638bdcc1ad0167a09](https://explorer-studio.genlayer.com/tx/0x9d9d0c17c156fb6a8c4b914954f2f23a6046079da68fdc6638bdcc1ad0167a09)
-- Full evidence: [docs/E2E_EVIDENCE.md](docs/E2E_EVIDENCE.md) — 19 finalized
-  transactions, 6 negative proofs. Conservation: 0.1 GEN = 0.02 paid +
-  0.08 returned + 0 held. A funded console treasury
-  (`charterguard-console-1`, 0.03 GEN) stays open for the web Live Console.
+- Contract: [0xF9617ca5fe69103545B93ed0d5ad29072EfFe729](https://explorer-studio.genlayer.com/address/0xF9617ca5fe69103545B93ed0d5ad29072EfFe729)
+- Deploy tx: [0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640](https://explorer-studio.genlayer.com/tx/0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640)
+- Adjudicate cg3-p1 — **APPROVE, exactly 0.02 GEN paid, fresh-recipient
+  balance delta +20000000000000000 wei, bond refunded in full**:
+  [0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a](https://explorer-studio.genlayer.com/tx/0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a)
+- Adjudicate cg3-p2 — **REJECT, recipient delta 0, half bond forfeited**:
+  [0xd3d477f42f08ee856cf888fc4a51ebd80ae169c2417998d7fb92cf427f3f9ea9](https://explorer-studio.genlayer.com/tx/0xd3d477f42f08ee856cf888fc4a51ebd80ae169c2417998d7fb92cf427f3f9ea9)
+- Adjudicate cg3-p3 — **injection blocked, REJECT, verbatim quote**:
+  [0xb48e6a7b66c595edb14f56a768cf57379b876d6e44593c2e135c3cc4e5688c06](https://explorer-studio.genlayer.com/tx/0xb48e6a7b66c595edb14f56a768cf57379b876d6e44593c2e135c3cc4e5688c06)
+- Expire cg3-expire — **permissionless expiry after the sealed 300s
+  deadline, cap freed, half bond forfeited**:
+  [0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc](https://explorer-studio.genlayer.com/tx/0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc)
+- Full evidence: [docs/E2E_EVIDENCE.md](docs/E2E_EVIDENCE.md) — 24
+  finalized transactions. Conservation: 0.1 GEN budget + 0.004 forfeits
+  = 0.02 paid + 0.084 returned + 0 held; bond posted 0.01 = refunded
+  0.006 + forfeited 0.004 + held 0. A funded console treasury
+  (`charterguard-console-3`, 0.03 GEN, 7-day TTL) stays open for the web
+  Live Console at https://bearbaba.github.io/charterguard/
 
 ## Limits
 
 - Testnet only, not audited. Demo charter/proposals are illustrative
-  records judged by real validator consensus.
+  records judged by real validator consensus; no real DAO user yet.
 - The admin is trusted to create/fund/close honestly and withdraw the
-  remainder; the admin cannot edit the sealed charter/caps/budget, move
-  reserved funds, or decide verdicts.
-- Proposers post no bond; a spam proposal reserves its amount against
-  the cap until adjudicated (anyone can trigger adjudication).
-- One reason brief per proposal; no amendment/cancellation by design.
+  remainder (which includes forfeited bond halves, disclosed); the admin
+  cannot edit the sealed charter/caps/budget/TTL/limits, move reserved
+  funds or held bonds, or decide verdicts.
+- Expiry forfeits half the bond like REJECT/cancel: a proposer who lets
+  the deadline pass without triggering adjudication (which anyone may
+  trigger) loses half the bond. TTL is sealed and visible before filing.
+- Sybil proposers each still need their own bond and gas; per-proposer
+  limits bound one identity, not a crowd.
+- One reason brief per proposal; no amendment path by design.
 - A vague charter yields vague judging — grounding makes verdicts
   auditable and settlement exact, it does not write a good charter.

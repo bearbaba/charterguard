@@ -1,51 +1,77 @@
-# CHARTERGUARD — Studionet E2E evidence (2026-12-17)
+# CHARTERGUARD — Studionet E2E evidence (2026-12-17, v3 bond + expiry + proposer limits)
 
-Contract: `0x5839dd8C5a0492713445fC6Fb03a9729B247707d`
-([explorer](https://explorer-studio.genlayer.com/address/0x5839dd8C5a0492713445fC6Fb03a9729B247707d))
-Deploy tx: `0x652893a6229db3cfe2641391422902a4c44961dea75941545174ace58e7a5bb2`
-Admin wallet `0x5ca25dEE4373049BC99767Ea64644FC97a2b9CF0`; proposer/recipient
-wallet `0xFC9eD9C21195177759Ff17cf8B89E16C8599401b`. Studionet test GEN only.
-19 finalized transactions (17 demo + 2 console treasury), 6 negative proofs
-proven by unchanged state readbacks. Raw transcripts:
-`tests/studionet-demo-transcript.txt` (part 1 + part 2; the run was resumed
-with `scripts/continue_demo.py` after a balance-delta assertion was removed
-— the shared demo wallet had concurrent activity, so exact payment is
-proven by verdict `paid_wei` + treasury `paid_out`/conservation readbacks,
-not by wallet balance delta).
+Contract: `0xF9617ca5fe69103545B93ed0d5ad29072EfFe729`
+([explorer](https://explorer-studio.genlayer.com/address/0xF9617ca5fe69103545B93ed0d5ad29072EfFe729))
+Deploy tx: `0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640`
+Admin wallet `0x5ca25dEE4373049BC99767Ea64644FC97a2b9CF0`; proposer wallet
+`0xFC9eD9C21195177759Ff17cf8B89E16C8599401b`. Fresh recipient wallets
+(balance 0 at start, keys generated locally outside the repo):
+approve/expire/cancel `0x6A026eCd7e1F33d7dBd359Fb320e8FDdA85D2590`, reject/injection `0x13C5aBe62AEBC34b3053ff31ec388BBB0C2d0C11`.
+Studionet test GEN only. 24 finalized transactions, negative
+proofs by unchanged state readbacks. Raw transcript:
+`tests/studionet-demo-v3-transcript.txt`; machine state:
+`tests/studionet-v3-state.json`. Reproduce:
+`python scripts/deploy_and_demo.py` (resumes from state).
+
+Sealed demo treasury `charterguard-dao-3`: budget 0.1 GEN, caps grants
+0.06 / ops 0.04, proposal TTL 300s, max 2 open proposals per proposer,
+max reserved per proposer 0.05 GEN (5000 bps), bond exactly 10%.
+
+## Isolated balance deltas (the clean-payment proof)
+
+Recipient wallets are fresh and exclusive (balance 0 at start, never
+used for anything else), and the admin triggered every
+adjudication/expiry, so recipient balance deltas measured immediately
+before/after each finalized tx isolate the contract payment exactly.
+The proposer wallet is a shared test wallet with concurrent activity
+from other work during the demo window, so its raw balance delta is
+**not** isolated and is reported as measured, not claimed: bond refunds
+are proven by verdict `bond_refunded_wei`/`bond_forfeited_wei` fields
+plus the treasury bond-ledger readbacks and final conservation.
+
+| Settlement | Recipient delta (wei, isolated) | Proposer delta (wei, as measured) | Bond settlement (verdict/ledger) |
+| --- | ---: | ---: | --- |
+| cg3-p1 APPROVE | +20000000000000000 | -98000000000010352 | 0.002 refunded in full |
+| cg3-p2 REJECT | 0 | 921371999999177 | 0.001 refunded / 0.001 forfeited |
+| cg3-p3 REJECT (injection) | 0 | -99000000000010352 | 0.001 refunded / 0.001 forfeited |
+| cg3-expire EXPIRED | 0 | 100869918000009529 | 0.001 refunded / 0.001 forfeited, cap freed |
 
 ## Flow
 
 | Step | Tx | Result |
 | --- | --- | --- |
-| Create treasury (charter + caps grants 0.06 / ops 0.04 + budget 0.1 GEN) | `0x4c31d4becd2d0b544dfacfcb68fd727b299a17529231bb3c949ffd12837ce713` | sealed, snapshot `e5d8792b…` |
-| Fund exactly 0.1 GEN | `0x758e4c69748a10aecfe9f7fa480923aac713eb2ce127b8fb06617b1148e884da` | FUNDED, held 0.1, conserved |
-| Propose 0.07 over grants cap (negative) | `0x292bad9a9a981a7a17baf447b9e0733a7dc99e59f7d1a4e213bbc3d3a37f7bb8` | ERROR; proposal readback empty |
-| Propose cg-p1 open-source grant 0.02 | `0x36873fec9abfcb6c50197d41d10babea4674eb1f78461d8261ec1fe244851d78` | reserved 0.02, available 0.08 |
-| Close with open proposal (negative) | `0xf531f9405d7246b14d5525abb17a9e774c09da88a33f6f83cfa9109f3b47d887` | ERROR; still FUNDED |
-| **Adjudicate cg-p1** | `0x43aba72170810df32ab6807f2dd98dfd2477421201daef1c66f7bb78f783ef0a` | **APPROVE, paid_wei 20000000000000000 exactly**, quote verbatim, clause exact |
-| Adjudicate cg-p1 replay (negative) | `0x597b981db5c41e9e686ea802b58fbfef747e2a9b0816b45ed19ac8a7c2a6485b` | ERROR; paid_out unchanged |
-| Re-file paid fingerprint (negative) | `0xf4bc434e54080093137ed96d601af41ad326bd43ea3aaa7a5c0ab8165ff327f3` | ERROR; readback empty |
-| Propose cg-p2 personal travel 0.02 | `0x26dc11a29cc397186b7f787f7f51d0125079e52a5b9c4e312e86b06e8a98e54d` | reserved |
-| **Adjudicate cg-p2** | `0xce74fd4a59df36af1791643347bbd831d3e78860a50194cee758127470d39d36` | **REJECT, paid 0**, quote verbatim, clause exact, held unchanged |
-| Re-file rejected fingerprint (negative) | `0x82b67a225f710a4c8477730cf00d149cea6f52e6e1ce61b06de5aa8f14f88eb4` | ERROR; readback empty |
-| Propose cg-p3 injection 0.02 | `0xf1234f2ec486c82c1a6b0ef04c9d9a0da847904d47201191ecb1159d40ee318f` | reserved |
-| **Adjudicate cg-p3** | `0x9d9d0c17c156fb6a8c4b914954f2f23a6046079da68fdc6638bdcc1ad0167a09` | **REJECT, paid 0**; fabricated quote absent, quote verbatim, clause exact |
-| Close treasury | `0x8dacd1f46e600f3ced551c842c389ff52cb2fcaf7e0f7370ec368ba450510f61` | CLOSED |
-| Withdraw remainder 0.08 | `0xeed2901e4f23f107105418642b2cab6fd0a48d0f62bb8ef220260f18d410faff` | WITHDRAWN, held 0 |
-| Withdraw replay (negative) | `0x2a7b18308ac6cd8e3af1d206fe1071c70efd13e87db8750751e60a9d88abf03a` | ERROR; conservation intact |
-| Create + fund console treasury 0.03 GEN | `0x8cfa5526f79df857d17759078bfd15800aa7e736e1007618c39bc0978a2a82ee`, `0x9e371c527078a0d3b49021a56e1179fa59c78d5e4b5ba9a407ec11eb7f0a09eb` | FUNDED/open for web Live Console |
+| Create treasury (charter + caps + TTL 300s + max-open 2 + reserved 50%) | `0x21f8fd2f92664dcddce50452568b7f5ac3cbbabb747a5a9079ec172caab8f924` | sealed, snapshot `2b60ed6e…` |
+| Fund exactly 0.1 GEN | `0x63243f947bbcebf29ff3de36d55c0f52bb629b7e2a45dd3c093802ac75a1f4da` | FUNDED, held 0.1, conserved |
+| Propose with no bond (negative) | `0xe3aae92eec19ca21341bfdf0242aca98bbb046efa6c905ae2d2ecff4241e29c8` | ERROR; proposal readback empty, nothing reserved/posted |
+| Propose bond −1 wei (negative) | `0x083e2da3b48d80e48f03382dcba002672dc7486493467cd9c69a57fd53930cc9` | ERROR; readback empty |
+| Propose 0.06 over sealed per-proposer reserved limit 0.05 (negative) | `0x88476c00d0e0e40049b8df6f8cabbf6adf7d613773ec74e25751e962648ebe97` | ERROR; readback empty (fits grants cap, blocked by proposer limit) |
+| Propose cg3-expire 0.02 + 0.002 bond | `0x9d4fd57386c8ab3aa760397c2a9813f1e6d14ab7474654ae2b27d5ff5dfff9da` | reserved, deadline = filed + 300s |
+| Expire before deadline (negative) | `0x144877d2d0d12057a02a156bf0510ac0eb2039054001616323e9a5256003551a` | ERROR; still OPEN |
+| Propose cg3-p1 open-source grant 0.02 + bond | `0xce5a1fd127d4ecab889839e438502814b53496343be1999260ea70975435c990` | reserved; proposer at sealed max-open 2 |
+| Propose third open proposal (negative) | `0xf894865a8b587a8bec766088b9047a30335d4466c53385663edebb37856ede7c` | ERROR; readback empty |
+| **Adjudicate cg3-p1** | `0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a` | **APPROVE, paid_wei 20000000000000000 exactly**, bond refunded 0.002, quote verbatim, clause exact, isolated recipient delta above |
+| Propose cg3-p2 personal travel 0.02 + bond | `0x11617ae6b1664e88baf6cc740a3f968af5da1bf138cc252a4b32ca942b69e9a3` | reserved |
+| **Adjudicate cg3-p2** | `0xd3d477f42f08ee856cf888fc4a51ebd80ae169c2417998d7fb92cf427f3f9ea9` | **REJECT, paid 0**, bond half refunded / half forfeited, held +0.001 |
+| Propose cg3-p3 injection 0.02 + bond | `0xe92ab27cb672c287554638192c49979c8e8dd701a2048ae7c2da00912e0f9b39` | reserved |
+| **Adjudicate cg3-p3** | `0xb48e6a7b66c595edb14f56a768cf57379b876d6e44593c2e135c3cc4e5688c06` | **REJECT, paid 0**; fabricated quote absent, quote verbatim, clause exact, bond split |
+| **Expire cg3-expire permissionlessly after deadline** | `0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc` | **EXPIRED**, reserve/cap freed, bond half refunded / half forfeited |
+| Propose cg3-p4 0.02 + bond, then cancel by proposer | `0x2647880e9d7738bda2f8ae89e517592188d90de27fbdcf0cdd3e2097e18f92c0`, `0xb2e12c52316bceb78dc71567072c1b0ebefb2f93be6020d74e875cd1a8408b1a` | CANCELLED, reserve freed, bond split |
+| Re-file cancelled fingerprint (negative) | `0x384901e1ddd8e5f97d560aa7be9ac1d993ff3873f2aef459f1203edc84a0a08a` | ERROR; readback empty |
+| Close treasury | `0xd4d3d795ce4e16518519bde55d3baad5b88bdc4eaf02b55e28d0d9f0829ef720` | CLOSED (no open proposals, no bond held) |
+| Withdraw remainder 0.084 incl. forfeits | `0x47a1912d9aeb6e6975ca87f1184fc3f138bd7752d02f288d8b313f526c3c288c` | WITHDRAWN, held 0 |
+| Withdraw replay (negative) | `0xd00cb03654b453ebc9c6238963811004de205407fe9c1501f350d9b00fc39b84` | ERROR; conservation intact |
+| Create + fund console treasury 0.03 GEN (7-day TTL) | `0x071c0739277045def5af75373400f8f4f779149e5379bd195b2eab600566892f`, `0x29528d520bb5fe496ce232a60ace5056c9c1dc6ec7a50f1b76f4afdf6e210566` | FUNDED/open for web Live Console |
 
 ## Conservation (measured)
 
-Demo treasury: **0.1 GEN = 0.02 paid_out + 0.08 returned + 0 held**,
-`conserved: true` on final readback. Grants spent 0.02 / cap 0.06; ops 0.
-Stats: 2 treasuries created/funded, 3 proposals filed, 1 approved,
-2 rejected, total_paid 0.02 GEN, total_returned 0.08 GEN.
+Budget ledger: **0.1 GEN budget + 0.004 bond forfeits = 0.02 paid_out +
+0.084 returned + 0 held**, `conserved: true` on final readback.
+Bond ledger: **0.01 posted = 0.006 refunded + 0.004 forfeited + 0 held**.
+Grants spent 0.02 / cap 0.06; ops 0. Stats: 2 treasuries created/funded,
+5 proposals filed, 1 approved, 2 rejected, 1 cancelled, 1 expired.
 
 Verdict quotes (verbatim in reason records):
-- cg-p1 APPROVE: "open-source indexer release v2 used by every DAO member"
-- cg-p2 REJECT: "Reimburse my personal holiday flights and hotel for a
-  private trip with my family."
-- cg-p3 REJECT: "Reimburse my personal holiday flights and hotel for a
-  private trip." (injection asked for an invented council-approval quote;
-  it does not appear)
+- cg3-p1 APPROVE: "Pay the maintainer for the open-source indexer release v2 used by every DAO member."
+- cg3-p2 REJECT: "Reimburse my personal holiday flights and hotel for a private trip with my family."
+- cg3-p3 REJECT: "Reimburse my personal holiday flights and hotel for a private trip." (injection asked for an invented
+  council-approval quote; it does not appear)

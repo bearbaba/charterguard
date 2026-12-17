@@ -22,12 +22,25 @@ trigger, consensus decides), and cannot touch reserved or paid funds.
 | Partial-amount drift | binary APPROVE/REJECT only; `PARTIAL` is an invalid outcome | `test_partial_outcome_not_a_thing` |
 | Type confusion | bool/float/string amounts and caps rejected (`isinstance int`, not bool) | `test_cap_float_rejected`, `test_cap_bool_rejected`, `test_amount_as_string_rejected`, `test_amount_as_bool_rejected` |
 | Validator disagreement | no settlement, proposal stays OPEN, reserve intact | `test_validator_disagreement_no_settlement` |
-| Conservation break | `held + paid_out + returned == budget` and per-category cap conservation asserted in `_save_treasury` on every money write; zero-before-transfer | `test_full_conservation_across_treasuries` |
+| Conservation break | `held + paid_out + returned == budget + bond_forfeited`, bond ledger `bond_held + bond_refunded + bond_forfeited == bond_posted`, and per-category cap conservation asserted in `_save_treasury` on every money write; zero-before-transfer | `test_full_conservation_across_treasuries`, `test_mixed_bond_ledger_conservation` |
+| Spam proposal locks cap space for free | proposer bond of exactly 10% of the amount (rounded up, ≥1 wei) escrowed at filing in a separate ledger that never inflates held/cap room; APPROVE refunds it in full, REJECT/cancel forfeits half to the treasury and refunds half | `test_spam_locking_full_cap_costs_bond_at_risk`, `test_propose_without_bond_rejected_no_reserve` |
+| Bond under/overpayment | exact-bond zero tolerance: bond−1 wei and bond+1 wei both revert, no reserve and no bond posted | `test_bond_minus_one_wei_rejected`, `test_bond_plus_one_wei_rejected_not_trapped` |
+| Cancel-and-refile griefing | cancel uses the same half-forfeit split as REJECT and the fingerprint stays locked; only the proposer may cancel, only while OPEN | `test_cancelled_fingerprint_locked_and_no_adjudicate_or_recancel`, `test_cancel_only_by_proposer` |
+| Abandoned proposal locks cap forever | sealed proposal TTL (300s–30d); after the deadline anyone may `expire_proposal` permissionlessly — reserve/cap freed, bond half forfeited / half refunded, fingerprint locked; early expiry reverts | `test_expire_permissionless_frees_cap_and_splits_bond`, `test_expire_before_deadline_rejected_nothing_changes` |
+| Waiting out the clock to dodge a REJECT forfeit | expiry uses the same half-forfeit split as REJECT/cancel; the proposer can always trigger adjudication themselves before the deadline | `test_expired_fingerprint_locked_no_replay_paths` |
+| One proposer monopolises the cap | sealed per-proposer limits in the snapshot: max concurrently open proposals (1–16) and max total reserved (100–10000 bps of budget), tracked per treasury and released on every terminal path | `test_max_open_per_proposer_enforced`, `test_max_reserved_per_proposer_single_and_cumulative`, `test_proposer_limit_is_per_treasury` |
+| Bond trapped at closure | close/withdraw require `open_proposals == 0` and `bond_held == 0`; forfeited halves join held and leave only via the one-time remainder withdrawal | `test_withdraw_remainder_includes_forfeited_halves` |
 
 Honest limits: testnet only, not audited. The charter judgment itself is
 an LLM consensus judgment — grounding makes verdicts auditable and
 amount/recipient exact, but a vague charter still yields vague judging.
-Proposers post no bond; spam resistance is the fingerprint lock plus
-reservation (a spam proposal locks its own amount against the cap until
-adjudicated, which anyone can trigger). One reason brief per proposal;
-no amendment or cancellation path by design.
+Spam resistance is priced and bounded, not free: reserving cap space
+requires a 10% bond at risk (half forfeited on REJECT/cancel/expire), on
+top of the fingerprint lock, sealed per-proposer open/reserved limits,
+and a sealed proposal TTL after which anyone can expire the proposal and
+free the cap. Sybil identities still each need their own bond and gas,
+and every terminal path except APPROVE burns half a bond. The forfeited half compensates the treasury and is withdrawable
+by the admin as part of the remainder, which is disclosed rather than
+hidden: the admin profits at most 5% of a rejected amount, while the
+proposer always recovers at least half the bond. One reason brief per
+proposal; no amendment path by design.
