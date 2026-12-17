@@ -1,0 +1,24 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,25,&H00FFFFFF,&H000000FF,&H0010241C,&HCC10241C,-1,0,0,0,100,100,0,0,3,7,0,2,60,60,26,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:06.46,Default,,0,0,0,,CHARTERGUARD — every DAO spend must answer to the sealed charter, verbatim.
+Dialogue: 0,0:00:06.46,0:00:12.69,Default,,0,0,0,,Category caps with reservations: concurrent proposals cannot over-commit.
+Dialogue: 0,0:00:12.69,0:00:20.02,Default,,0,0,0,,The sealed charter, snapshot-hashed. Clauses are cited word for word.
+Dialogue: 0,0:00:20.02,0:00:27.48,Default,,0,0,0,,Verdict ledger: APPROVE pays the exact amount; REJECT pays zero.
+Dialogue: 0,0:00:27.48,0:00:33.98,Default,,0,0,0,,Negative proofs: over-cap, replay and re-filing change nothing on-chain.
+Dialogue: 0,0:00:33.98,0:00:39.00,Default,,0,0,0,,Guardrails: the same deterministic checks the contract enforces.
+Dialogue: 0,0:00:39.00,0:00:45.35,Default,,0,0,0,,Over the cap? Blocked deterministically — consensus is never asked.
+Dialogue: 0,0:00:45.35,0:00:51.47,Default,,0,0,0,,Within cap and clause verbatim: consensus judges compliance.
+Dialogue: 0,0:00:51.47,0:00:55.30,Default,,0,0,0,,Live console: connect your wallet and sign on GenLayer Studionet.
+Dialogue: 0,0:00:55.30,0:01:00.20,Default,,0,0,0,,Writes sign with your wallet. Reads are public.
+Dialogue: 0,0:01:00.20,0:01:28.09,Default,,0,0,0,,Reading the deployed treasury and stats live from Studionet.
+Dialogue: 0,0:01:28.09,0:01:32.69,Default,,0,0,0,,CHARTERGUARD — the charter decides, consensus enforces it.
