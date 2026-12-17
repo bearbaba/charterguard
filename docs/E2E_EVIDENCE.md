@@ -1,4 +1,18 @@
-# CHARTERGUARD — Studionet E2E evidence (2026-12-17, v3 bond + expiry + proposer limits)
+# CHARTERGUARD — Studionet E2E evidence (2026-12-17)
+
+Two deployments, kept separate throughout: **Historical v3** (first
+section, superseded, on-chain protocol `charterguard-v2`) and
+**current v4** (last section, protocol `charterguard-v3` — deployment
+numbering and protocol string differ by one, verified via
+`get_protocol_version()`). Combined historical totals: 39 finalized
+txs (24 v3 + 15 v4), 2 APPROVE / 2 REJECT / 2 EXPIRED / 1 CANCELLED.
+Live Statistics for the v4 contract alone (`get_stats()`, read
+2026-12-17): 2 treasuries created/funded, 2 proposals filed,
+1 approved, 0 rejected, 0 cancelled, 1 expired, paid 0.02 GEN,
+returned 0.061 GEN, bond posted 0.004 / refunded 0.003 /
+forfeited 0.001 / held 0 GEN. Do not read combined totals as v4 stats.
+
+## Historical v3 — bond + expiry + proposer limits (superseded)
 
 Contract: `0xF9617ca5fe69103545B93ed0d5ad29072EfFe729`
 ([explorer](https://explorer-studio.genlayer.com/address/0xF9617ca5fe69103545B93ed0d5ad29072EfFe729))
@@ -106,3 +120,36 @@ state `tests/studionet-v4-state.json`, reproduce
 Conservation v4: **0.08 budget + 0.001 forfeits = 0.02 paid + 0.061
 returned + 0 held**; bond **0.004 posted = 0.003 refunded + 0.001
 forfeited + 0 held**, `conserved: true` on final readback.
+
+Sealed category-cap snapshots (readback): `charterguard-dao-4`
+(withdrawn) budget 0.08 GEN, caps grants 0.06 (spent 0.02, reserved 0)
+/ ops 0.02 (spent 0, reserved 0), snapshot
+`db32092481ab21b47786c4652c4869b18bf00c41982f754e214b257cf97137d7`,
+TTL 300s, max 4 open/proposer. `charterguard-console-4` (funded,
+Live Console) budget 0.03 GEN, caps grants 0.02 / ops 0.01
+(spent 0/0, reserved 0/0), snapshot
+`c8818002d3c9954127a244e6ebf4940486ed87eb96fa8852d56c7e20c137d227`,
+TTL 604800s, max 3 open/proposer.
+
+### Receipts for the three rejected v4 transactions
+
+Read back from Studionet 2026-12-17 (`get_transaction`). Note the two
+distinct results: consensus `result=1 / result_name=MAJORITY_AGREE`
+means validators agreed on the outcome; execution
+`txExecutionResult=2 / FINISHED_WITH_ERROR` with leader receipt
+`status=rollback` means the contract call reverted and state was
+unchanged (confirmed by the readbacks in the table above). Lifecycle
+for all three: `finalized / accepted`.
+
+| Rejected call | Tx | Execution result | Leader receipt error (verbatim payload) | Votes |
+| --- | --- | --- | --- | --- |
+| propose `cg4-blocked` during CLOSING | `0x5ed2a00afb88fcbba2c7b6499fcda104aa67e2b256c35167fe524c64ed2ac721` | `txExecutionResult=2 FINISHED_WITH_ERROR`, leader `rollback` | "proposals require a funded, open treasury (closure requested stops new proposals)" | 3 agree / 2 idle |
+| close_treasury while 2 proposals open | `0x43db4537da319a9bf04c91b740bb2a8797d583d9e50fa287384cc0b833fb84a4` | `txExecutionResult=2 FINISHED_WITH_ERROR`, leader `rollback` | "treasury has open proposals" | 4 agree / 1 idle |
+| adjudicate `cg4-late` after `expires_at` | `0xf8eca9467692fcd38c71c1d0255da0cf1691c6731e31d98740f70514433504f9` | `txExecutionResult=2 FINISHED_WITH_ERROR`, leader `rollback` | "proposal deadline passed; adjudication closed, expire the proposal instead" | 3 agree / 2 idle |
+
+Fingerprint scope (narrowed claim): the lock covers the exact tuple
+treasury + category + recipient + amount_wei + clause_sha256 +
+reason_sha256 from filing. Changing any field (reason wording,
+amount by 1 wei, category, clause, recipient, treasury) produces a
+different fingerprint; no semantic duplicate-invoice detection is
+claimed.

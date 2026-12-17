@@ -30,8 +30,11 @@ waiting out the clock cannot dodge a forfeit. Sealed per-proposer limits
 (max concurrently open, max total reserved in bps of budget) stop one
 identity monopolising the cap. Every terminal outcome locks the proposal
 fingerprint (treasury + category + recipient + amount + clause hash +
-reason hash), locked from filing, so the same invoice can never be opened
-twice, re-filed, or paid twice. Conservation is asserted on every money
+reason hash), locked from filing, so that exact tuple can never be opened
+twice, re-filed, or paid twice. Scope, stated narrowly: changing any
+field — rewording the reason, amount by 1 wei, category, clause,
+recipient or treasury — yields a different fingerprint. This is an
+exact-tuple replay lock, not semantic duplicate-invoice detection. Conservation is asserted on every money
 write in two separate ledgers: `held + paid_out + returned == budget +
 bond_forfeited` and `bond_held + bond_refunded + bond_forfeited ==
 bond_posted`; per category `spent + reserved <= cap`.
@@ -104,6 +107,32 @@ and `scripts/deploy_v4_close_demo.py` (v4 closing/deadline proof).
 
 ## Live on Studionet
 
+Naming, to avoid confusion: **v3/v4 are our deployment sequence**;
+the on-chain protocol string lags by one. The superseded v3 deployment
+reports `charterguard-v2`; the current v4 deployment reports
+`charterguard-v3` via `get_protocol_version()` (verified by readback
+2026-12-17). "v4 contract, protocol charterguard-v3" is correct, not a
+typo.
+
+### Live Statistics — v4 contract only
+
+`get_stats()` readback 2026-12-17 (fresh read: web Live Console):
+2 treasuries created/funded (`charterguard-dao-4` proof, withdrawn;
+`charterguard-console-4` funded/open), 2 proposals filed, 1 approved,
+0 rejected, 0 cancelled, 1 expired; paid 0.02 GEN, returned 0.061 GEN;
+bond posted 0.004 / refunded 0.003 / forfeited 0.001 / held 0 GEN.
+Sealed category-cap snapshots: dao-4 budget 0.08 GEN, grants cap
+0.06 (spent 0.02) / ops cap 0.02 (spent 0), snapshot
+`db32092481ab21b4…`; console-4 budget 0.03 GEN, grants cap 0.02 /
+ops cap 0.01 (spent 0/0), snapshot `c8818002d3c99541…`, TTL 7 days,
+max 3 open per proposer.
+
+### Historical evidence — v3 + v4 combined
+
+39 finalized transactions (24 on v3 + 15 on v4); combined ledger
+2 APPROVE / 2 REJECT / 2 EXPIRED / 1 CANCELLED. These combined totals
+are **not** v4 `get_stats()`.
+
 - Contract (v4, current): [0xBEc6CD55c7916257De1153C1579C6FbF23164538](https://explorer-studio.genlayer.com/address/0xBEc6CD55c7916257De1153C1579C6FbF23164538)
   — request_close/CLOSING + adjudication-deadline proof, see
   docs/E2E_EVIDENCE.md v4 section. Console treasury
@@ -119,12 +148,13 @@ and `scripts/deploy_v4_close_demo.py` (v4 closing/deadline proof).
 - Expire cg3-expire — **permissionless expiry after the sealed 300s
   deadline, cap freed, half bond forfeited**:
   [0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc](https://explorer-studio.genlayer.com/tx/0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc)
-- Full evidence: [docs/E2E_EVIDENCE.md](docs/E2E_EVIDENCE.md) — 24
-  finalized transactions. Conservation: 0.1 GEN budget + 0.004 forfeits
+- Full evidence: [docs/E2E_EVIDENCE.md](docs/E2E_EVIDENCE.md).
+  Historical v3 conservation (dao-3): 0.1 GEN budget + 0.004 forfeits
   = 0.02 paid + 0.084 returned + 0 held; bond posted 0.01 = refunded
-  0.006 + forfeited 0.004 + held 0. A funded console treasury
-  (`charterguard-console-4` on v4, 0.03 GEN, 7-day TTL) stays open for the web
-  Live Console at https://bearbaba.github.io/charterguard/
+  0.006 + forfeited 0.004 + held 0. V4 conservation (dao-4):
+  0.08 + 0.001 = 0.02 paid + 0.061 returned + 0 held. A funded console
+  treasury (`charterguard-console-4` on v4, 0.03 GEN, 7-day TTL) stays
+  open for the web Live Console at https://bearbaba.github.io/charterguard/
 
 ## Limits
 
@@ -140,5 +170,8 @@ and `scripts/deploy_v4_close_demo.py` (v4 closing/deadline proof).
 - Sybil proposers each still need their own bond and gas; per-proposer
   limits bound one identity, not a crowd.
 - One reason brief per proposal; no amendment path by design.
+- Fingerprint lock is exact-tuple only (see above); a reworded reason
+  or 1-wei amount change is a new fingerprint and must pass consensus
+  and caps again — no semantic duplicate-invoice detection is claimed.
 - A vague charter yields vague judging — grounding makes verdicts
   auditable and settlement exact, it does not write a good charter.

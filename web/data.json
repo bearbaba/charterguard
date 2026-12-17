@@ -2,21 +2,8 @@
  "contract": "0xBEc6CD55c7916257De1153C1579C6FbF23164538",
  "treasuryId": "charterguard-console-4",
  "charter": "Grants may fund open-source tooling that benefits the whole DAO. Operations may pay for infrastructure the DAO directly uses. The treasury must never fund personal expenses or private travel.",
- "snapshot": "db32092481ab21b47786c4652c4869b18bf00c41982f754e214b257cf97137d7",
- "budget": "80000000000000000",
  "tests": "94 / 94",
- "txCount": "39",
  "conservation": "v4 closing proof: 0.08 GEN budget + 0.001 bond forfeit = 0.02 paid out + 0.061 returned + 0 held; bond posted 0.004 = 0.003 refunded + 0.001 forfeited + 0 held. request_close stopped new proposals with 2 open; the open grant still APPROVED (+0.02 GEN fresh-recipient delta), late adjudication after the deadline was rejected, then expiry, close and withdraw settled exactly.",
- "caps": {
-  "grants": {
-   "cap": "60000000000000000",
-   "spent": "20000000000000000"
-  },
-  "ops": {
-   "cap": "20000000000000000",
-   "spent": "0"
-  }
- },
  "github": "https://github.com/bearbaba/charterguard",
  "verdicts": [
   {
@@ -131,12 +118,107 @@
   {
    "label": "Propose during CLOSING (request_close with 2 open)",
    "tx": "0x5ed2a00afb88fcbba2c7b6499fcda104aa67e2b256c35167fe524c64ed2ac721",
-   "proof": "proposal readback empty; closure cannot be griefed by fresh proposals"
+   "proof": "proposal readback empty; closure cannot be griefed by fresh proposals",
+   "execution": "finalized \u00b7 consensus result MAJORITY_AGREE (result=1) \u00b7 txExecutionResult=2 FINISHED_WITH_ERROR \u00b7 leader receipt status=rollback",
+   "error": "proposals require a funded, open treasury (closure requested stops new proposals)"
+  },
+  {
+   "label": "Close treasury while 2 proposals open (v4)",
+   "tx": "0x43db4537da319a9bf04c91b740bb2a8797d583d9e50fa287384cc0b833fb84a4",
+   "proof": "treasury stayed CLOSING with open_proposals=2, conserved=true",
+   "execution": "finalized \u00b7 consensus result MAJORITY_AGREE (result=1) \u00b7 txExecutionResult=2 FINISHED_WITH_ERROR \u00b7 leader receipt status=rollback",
+   "error": "treasury has open proposals"
   },
   {
    "label": "Adjudicate after proposal deadline",
    "tx": "0xf8eca9467692fcd38c71c1d0255da0cf1691c6731e31d98740f70514433504f9",
-   "proof": "proposal stayed OPEN, no verdict; expiry settled the bond split"
+   "proof": "proposal stayed OPEN, no verdict; expiry settled the bond split",
+   "execution": "finalized \u00b7 consensus result MAJORITY_AGREE (result=1) \u00b7 txExecutionResult=2 FINISHED_WITH_ERROR \u00b7 leader receipt status=rollback",
+   "error": "proposal deadline passed; adjudication closed, expire the proposal instead"
   }
- ]
+ ],
+ "protocol": "charterguard-v3",
+ "deploymentLabel": "v4 (fourth deployment; on-chain protocol string charterguard-v3)",
+ "snapshotDao4": "db32092481ab21b47786c4652c4869b18bf00c41982f754e214b257cf97137d7",
+ "budgetDao4": "80000000000000000",
+ "capsDao4": {
+  "grants": {
+   "cap": "60000000000000000",
+   "spent": "20000000000000000"
+  },
+  "ops": {
+   "cap": "20000000000000000",
+   "spent": "0"
+  }
+ },
+ "liveStats": {
+  "label": "Live Statistics \u2014 v4 contract only",
+  "source": "get_stats() + get_treasury() read from the v4 contract on 2026-12-17; use Live Console > Read live treasury & stats for a fresh readback",
+  "treasuriesCreated": 2,
+  "treasuriesFunded": 2,
+  "proposalsFiled": 2,
+  "proposalsApproved": 1,
+  "proposalsRejected": 0,
+  "proposalsCancelled": 0,
+  "proposalsExpired": 1,
+  "totalPaidWei": "20000000000000000",
+  "totalReturnedWei": "61000000000000000",
+  "totalBondPostedWei": "4000000000000000",
+  "totalBondRefundedWei": "3000000000000000",
+  "totalBondForfeitedWei": "1000000000000000",
+  "totalBondHeldWei": "0"
+ },
+ "historical": {
+  "label": "Historical evidence \u2014 v3 + v4 deployments combined",
+  "txCount": 39,
+  "txBreakdown": "24 finalized txs on the superseded v3 deployment + 15 on the current v4 deployment",
+  "approve": 2,
+  "reject": 2,
+  "expired": 2,
+  "cancelled": 1,
+  "note": "Verdict ledger mixes cg3-* (v3 deployment, protocol charterguard-v2) and cg4-* (v4 deployment, protocol charterguard-v3); do not read these totals as v4 get_stats()."
+ },
+ "treasurySnapshots": [
+  {
+   "id": "charterguard-dao-4",
+   "role": "v4 closing/deadline proof treasury \u2014 WITHDRAWN (historical snapshot, not the live console)",
+   "budgetWei": "80000000000000000",
+   "snapshot": "db32092481ab21b47786c4652c4869b18bf00c41982f754e214b257cf97137d7",
+   "caps": {
+    "grants": {
+     "cap": "60000000000000000",
+     "spent": "20000000000000000",
+     "reserved": "0"
+    },
+    "ops": {
+     "cap": "20000000000000000",
+     "spent": "0",
+     "reserved": "0"
+    }
+   },
+   "ttlSeconds": 300,
+   "maxOpenPerProposer": 4
+  },
+  {
+   "id": "charterguard-console-4",
+   "role": "Live Console treasury \u2014 FUNDED and open",
+   "budgetWei": "30000000000000000",
+   "snapshot": "c8818002d3c9954127a244e6ebf4940486ed87eb96fa8852d56c7e20c137d227",
+   "caps": {
+    "grants": {
+     "cap": "20000000000000000",
+     "spent": "0",
+     "reserved": "0"
+    },
+    "ops": {
+     "cap": "10000000000000000",
+     "spent": "0",
+     "reserved": "0"
+    }
+   },
+   "ttlSeconds": 604800,
+   "maxOpenPerProposer": 3
+  }
+ ],
+ "fingerprintScope": "Exact-tuple lock only: treasury + category + recipient + amount_wei + clause_sha256 + reason_sha256, locked from filing. Changing any field (e.g. rewording the reason or amount by 1 wei) yields a different fingerprint; this is not semantic duplicate-invoice detection."
 }

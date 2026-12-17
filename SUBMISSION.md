@@ -6,8 +6,15 @@ with two HIGH findings; both are fixed and proven live in v4
 (2026-12-17): (1) `request_close` → CLOSING stops new proposals while
 open ones still settle, so closure cannot be griefed forever;
 (2) `adjudicate` reverts at/after `expires_at` (checked before
-consensus and again before settlement). Awaiting independent re-score
-before Portal submission. What lifted it from 9.4: proposer bond
+consensus and again before settlement). Independent re-score of v4: **9.4/10** — deductions were presentation,
+not logic: live vs historical statistics mixed, category-cap snapshot
+unlabelled, rejected-tx receipts not shown, protocol-string naming
+unexplained, fingerprint claim overbroad. All five presentation fixes
+applied 2026-12-17 (web Live Statistics v4-only vs Historical v3+v4,
+per-treasury sealed cap snapshots, receipt/execution/error table for
+the 3 rejected v4 txs in docs/E2E_EVIDENCE.md, deployment-vs-protocol
+naming explained, fingerprint narrowed to exact-tuple). No new contract
+deployment. Awaiting independent re-score before Portal submission. What lifted it from 9.4: proposer bond
 (exact 10%, refunded on APPROVE, half forfeited on REJECT/cancel/expire)
 prices cap-locking spam; permissionless expiry after a sealed TTL frees
 cap space; sealed per-proposer open/reserved limits; isolated
@@ -34,10 +41,10 @@ submit until parent decides.
 > A DAO seals its charter and category caps; bonded proposals are approved or rejected by consensus against the verbatim clause.
 
 **Description (limit 950 chars):**
-> CHARTERGUARD guards a DAO treasury with its own charter: the DAO seals the charter verbatim, per-category caps, an exact budget, a proposal TTL and per-proposer limits, funds it exactly, and each proposer files one recipient, one exact amount, one category, a clause cited word-for-word, and a reason brief — escrowing a bond of exactly 10%, reserved instantly against balance, cap and proposer limits. Validator LLMs APPROVE or REJECT against the cited clause, agreeing exactly on outcome, amount and recipient, grounded deterministically (verbatim quote, exact clause/amount/recipient). APPROVE pays exactly that amount and refunds the bond; REJECT, cancel or expiry forfeits half the bond and locks the fingerprint; request_close stops new proposals while open ones settle, and adjudication after the deadline reverts. Live Studionet: grant APPROVED 0.02 GEN with isolated delta, travel/injection REJECTED, 94 tests. Testnet only, not audited.
+> CHARTERGUARD guards a DAO treasury with its own charter: the DAO seals the charter verbatim, category caps, exact budget, proposal TTL and per-proposer limits, funds it exactly; each proposer files one recipient, one exact amount, one category, a clause cited word-for-word, and a reason brief — escrowing a bond of exactly 10%, reserved instantly against balance, cap and proposer limits. Validator LLMs APPROVE or REJECT against the cited clause, agreeing exactly on outcome, amount and recipient, grounded deterministically (verbatim quote, exact clause/amount/recipient). APPROVE pays exactly that amount and refunds the bond; REJECT, cancel or expiry forfeits half the bond and locks that exact proposal fingerprint; request_close stops new proposals while open ones settle, and adjudication after the deadline reverts. Live Studionet: grant APPROVED 0.02 GEN with isolated delta, travel/injection REJECTED, 94 tests. Testnet only, not audited.
 
 **Expected outcome:**
-> DAOs get a treasurer that cannot drift from the charter: every spend is judged against the exact clause the DAO sealed, category caps cannot be over-committed even by concurrent proposals, cap-locking spam is priced by a bond and bounded by sealed proposer limits and expiry, approved money moves to the wei to the named recipient, and rejected, cancelled, expired or paid invoices can never be replayed. Each verdict carries a verbatim quote and clause anyone can audit.
+> DAOs get a treasurer that cannot drift from the charter: every spend is judged against the exact clause the DAO sealed, category caps cannot be over-committed even by concurrent proposals, cap-locking spam is priced by a bond and bounded by sealed proposer limits and expiry, approved money moves to the wei to the named recipient, and the exact same spend tuple (treasury, category, recipient, amount, clause and reason hashes) can never be re-filed or paid twice — a reworded reason or 1-wei change is a new fingerprint judged afresh, no semantic duplicate detection claimed. Each verdict carries a verbatim quote and clause anyone can audit.
 
 **How-to (5 steps):**
 1. **Seal & fund.** Create treasury `charterguard-dao-3` (charter, grants
@@ -79,7 +86,7 @@ treasury, escrowing the exact 10% bond.)
 
 **Contract link (Studio):**
 https://explorer-studio.genlayer.com/address/0xBEc6CD55c7916257De1153C1579C6FbF23164538
-(v4 current; v3 0xF9617ca5fe69103545B93ed0d5ad29072EfFe729 superseded.
+(v4 deployment, on-chain protocol charterguard-v3 — deployment numbering lags the protocol string by one, verified via get_protocol_version(); v3 deployment 0xF9617ca5fe69103545B93ed0d5ad29072EfFe729, protocol charterguard-v2, superseded.
 One contract by design; if the form forces a second contract field,
 repeat this link rather than inventing a second deployment.)
 
@@ -105,14 +112,17 @@ a URL.
 
 94/94 adversarial tests (`python -m unittest discover -s tests -v`);
 genvm-lint pass, 18 methods (9 view, 9 write). Studionet 2026-12-17:
-39 finalized txs (v3 24 + v4 15), APPROVE exact with isolated balance deltas +
+historical combined 39 finalized txs (v3 24 + v4 15; v4-only get_stats: 2 treasuries, 2 filed, 1 approved, 1 expired), APPROVE exact with isolated balance deltas +
 2 REJECT (incl. injection) + permissionless expiry + cancel, negative
-proofs by unchanged readbacks, conservation both ledgers. Security:
+proofs by unchanged readbacks plus receipt table (finalized,
+MAJORITY_AGREE consensus, txExecutionResult=2 FINISHED_WITH_ERROR,
+leader rollback, verbatim error payloads) for the 3 rejected v4 txs,
+conservation both ledgers. Security:
 zero-tolerance amount/recipient/bond, verbatim quote + exact clause
 validated at leader/validator/pre-settlement, cap+balance reservations,
 sealed proposer limits and TTL, request_close/CLOSING stops new
 proposals while open ones settle, adjudication reverts at/after the
-deadline, fingerprint locked from filing,
+deadline, exact-tuple fingerprint locked from filing (not semantic duplicate detection),
 zero-before-transfer, conservation asserted every money write
 (SECURITY.md). Honest scope: testnet only, not audited, illustrative
 demo charter, no real DAO user yet.

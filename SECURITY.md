@@ -2,7 +2,7 @@
 
 Threat model: a proposer (or a malicious consensus leader) tries to move
 treasury funds outside the sealed charter — wrong amount, wrong
-recipient, invented justification, over-cap spend, or the same invoice
+recipient, invented justification, over-cap spend, or the exact same spend tuple
 twice. The admin is trusted only to create/fund/close a treasury and
 withdraw the remainder after closing; the admin cannot edit the charter,
 caps or budget after sealing, cannot adjudicate alone (anyone may
@@ -16,7 +16,7 @@ trigger, consensus decides), and cannot touch reserved or paid funds.
 | Wrong/paraphrased clause | cited clause must be verbatim in sealed charter at filing; verdict clause must equal filed clause exactly | `test_clause_not_verbatim_rejected`, `test_clause_case_changed_rejected`, `test_malicious_leader_wrong_clause_blocked` |
 | Over category cap | `spent + reserved <= cap` asserted on every save; filing reserves instantly | `test_amount_over_category_cap`, `test_concurrent_proposals_cannot_overcommit_cap`, `test_spent_counts_toward_cap_after_approve` |
 | Over-commit balance | amount must fit `held - reserved` at filing | `test_concurrent_proposals_cannot_overcommit_balance` |
-| Double-spend same invoice | fingerprint (treasury+category+recipient+amount+clause hash+reason hash) locked from filing, through REJECT and APPROVE | `test_duplicate_open_fingerprint_double_spend_blocked`, `test_rejected_fingerprint_cannot_refile`, `test_paid_fingerprint_cannot_be_paid_twice` |
+| Exact-tuple replay | fingerprint (treasury+category+recipient+amount+clause hash+reason hash) locked from filing, through REJECT and APPROVE. Narrow scope: changing any field (reason wording, amount by 1 wei, category, clause, recipient, treasury) is a different fingerprint — not semantic duplicate-invoice detection | `test_duplicate_open_fingerprint_double_spend_blocked`, `test_rejected_fingerprint_cannot_refile`, `test_paid_fingerprint_cannot_be_paid_twice` |
 | Replay adjudication/withdraw | status gates (`OPEN` once, `CLOSED` → `WITHDRAWN` once) | `test_adjudicate_replay_rejected`, `test_close_and_withdraw_exact_remainder_once` |
 | Prompt injection | reason/charter wrapped in reserved delimiters; submissions containing them rejected; judge instructed to treat as data | `test_reason_delimiter_injection_rejected`, `test_charter_delimiter_injection_rejected`; live injection proposal in demo |
 | Partial-amount drift | binary APPROVE/REJECT only; `PARTIAL` is an invalid outcome | `test_partial_outcome_not_a_thing` |
