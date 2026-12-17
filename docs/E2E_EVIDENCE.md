@@ -75,3 +75,34 @@ Verdict quotes (verbatim in reason records):
 - cg3-p2 REJECT: "Reimburse my personal holiday flights and hotel for a private trip with my family."
 - cg3-p3 REJECT: "Reimburse my personal holiday flights and hotel for a private trip." (injection asked for an invented
   council-approval quote; it does not appear)
+
+## v4 HIGH-fix proof (2026-12-17, independent review v2 scored 9.0 HOLD)
+
+New contract: `0xBEc6CD55c7916257De1153C1579C6FbF23164538`
+([explorer](https://explorer-studio.genlayer.com/address/0xBEc6CD55c7916257De1153C1579C6FbF23164538)),
+protocol `charterguard-v3`, deploy tx
+`0x7bb38822e57b012b6437780e3c76d1a8231b7c2ed4d9dd789a387ffe9d6857d8`.
+Treasury `charterguard-dao-4`: budget 0.08 GEN, caps grants 0.06 / ops
+0.02, TTL 300s. Fresh recipient `0x880a5fB3Bae28ca1d7F79156E29e2D46d469Fbc9`
+(balance 0 at start). Raw transcript `tests/studionet-demo-v4-transcript.txt`,
+state `tests/studionet-v4-state.json`, reproduce
+`python scripts/deploy_v4_close_demo.py` (resumes). Tests 94/94
+(87 + 7 closing/deadline regressions).
+
+| Step | Tx | Result |
+| --- | --- | --- |
+| Create + fund 0.08 GEN | `0x508432dedd8379bbe1c1cccafbb789158a64c2af8feea73b6c54e91be455a730`, `0x63c4e59a9901770b3412abd885b65f797fa41e2e0a968db1a031e848654a49ee` | FUNDED, conserved |
+| Propose cg4-late + cg4-p1 (0.02 + 0.002 bond each) | `0x81712e0fbb31aba4d14350d710a383a27ba3c0c077bacf52056983bc1e8d015a`, `0xc58b73703dd1fc599866acb59661ed6d34b31fddf0d3ba420869a9b995ae22c2` | 2 open, reserved 0.04 |
+| **request_close with 2 open** | `0x0098cc362d2e5d651123987747df7f93de60ad39f0d998285f2b36b01068e112` | **CLOSING**, closing_requested_at set |
+| Propose during CLOSING (negative) | `0x5ed2a00afb88fcbba2c7b6499fcda104aa67e2b256c35167fe524c64ed2ac721` | ERROR; readback empty — closure cannot be griefed |
+| Close while open (negative) | `0x43db4537da319a9bf04c91b740bb2a8797d583d9e50fa287384cc0b833fb84a4` | ERROR; still CLOSING |
+| **Adjudicate cg4-p1 during CLOSING** | `0xb69103b3a42ed1ee186e31357920cb1eb5f64b49ec38b61440a64c2109240fbf` | **APPROVE, paid exactly 0.02 GEN, fresh-recipient delta +20000000000000000 wei**, bond refunded in full |
+| **Adjudicate cg4-late after expires_at (negative)** | `0xf8eca9467692fcd38c71c1d0255da0cf1691c6731e31d98740f70514433504f9` | ERROR; still OPEN, no verdict, nothing settled |
+| Expire cg4-late permissionlessly | `0xa77261d13e7c931efbc8a8373138d546b7fbbc52ba5c1486791cf8104d7ffff8` | EXPIRED, bond 0.001 refunded / 0.001 forfeited |
+| Close treasury | `0xb29cbe5721d90edf980d8b0e65182c59a0113052c1e1b1f67157c4ddc35568d9` | CLOSED from CLOSING, open 0 |
+| Withdraw remainder 0.061 incl. forfeit | `0x2d8fd9b3bd06424fe087dc7b42bb2c3bc39ae733689e216ef7518b9061c1308c` | WITHDRAWN, held 0 |
+| Create + fund console-4 0.03 GEN | `0x2b2366d94f971687034a5b4ee64998df49f451d50824b563ab07ae56dcd991dd`, `0x9d94b8dc3c0f98ddd7b547d2ad10a711e9a17d88ecc22a6af6bd10339ae64d78` | FUNDED/open for web Live Console |
+
+Conservation v4: **0.08 budget + 0.001 forfeits = 0.02 paid + 0.061
+returned + 0 held**; bond **0.004 posted = 0.003 refunded + 0.001
+forfeited + 0 held**, `conserved: true` on final readback.

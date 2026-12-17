@@ -1,0 +1,21 @@
+{
+ "adjudicate cg4-late after deadline (expect ERROR)": "0xf8eca9467692fcd38c71c1d0255da0cf1691c6731e31d98740f70514433504f9",
+ "adjudicate cg4-p1 attempt 1": "0xb69103b3a42ed1ee186e31357920cb1eb5f64b49ec38b61440a64c2109240fbf",
+ "cg4-p1_recip_delta": 20000000000000000,
+ "cg4-p1_recip_pre": 0,
+ "close cg4 treasury": "0xb29cbe5721d90edf980d8b0e65182c59a0113052c1e1b1f67157c4ddc35568d9",
+ "close while proposals open (expect ERROR)": "0x43db4537da319a9bf04c91b740bb2a8797d583d9e50fa287384cc0b833fb84a4",
+ "contract": "0xBEc6CD55c7916257De1153C1579C6FbF23164538",
+ "create cg4 treasury (ttl300)": "0x508432dedd8379bbe1c1cccafbb789158a64c2af8feea73b6c54e91be455a730",
+ "create console-4 treasury": "0x2b2366d94f971687034a5b4ee64998df49f451d50824b563ab07ae56dcd991dd",
+ "deploy_tx": "0x7bb38822e57b012b6437780e3c76d1a8231b7c2ed4d9dd789a387ffe9d6857d8",
+ "expire cg4-late permissionless": "0xa77261d13e7c931efbc8a8373138d546b7fbbc52ba5c1486791cf8104d7ffff8",
+ "fund cg4 treasury exact 0.08 GEN": "0x63c4e59a9901770b3412abd885b65f797fa41e2e0a968db1a031e848654a49ee",
+ "fund console-4 treasury 0.03 GEN": "0x9d94b8dc3c0f98ddd7b547d2ad10a711e9a17d88ecc22a6af6bd10339ae64d78",
+ "propose cg4-blocked during CLOSING (expect ERROR)": "0x5ed2a00afb88fcbba2c7b6499fcda104aa67e2b256c35167fe524c64ed2ac721",
+ "propose cg4-late + bond": "0x81712e0fbb31aba4d14350d710a383a27ba3c0c077bacf52056983bc1e8d015a",
+ "propose cg4-p1 + bond": "0xc58b73703dd1fc599866acb59661ed6d34b31fddf0d3ba420869a9b995ae22c2",
+ "recip3_start_balance": 0,
+ "request_close with 2 open proposals": "0x0098cc362d2e5d651123987747df7f93de60ad39f0d998285f2b36b01068e112",
+ "withdraw cg4 remainder incl forfeit": "0x2d8fd9b3bd06424fe087dc7b42bb2c3bc39ae733689e216ef7518b9061c1308c"
+}

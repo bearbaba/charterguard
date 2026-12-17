@@ -52,9 +52,17 @@ be paid twice or re-filed after rejection or cancellation. Conservation
 is asserted on every money write, in two separate ledgers that never
 mix: held + paid_out + returned == budget + bond_forfeited, and
 bond_held + bond_refunded + bond_forfeited == bond_posted; per category
-spent + reserved <= cap. The DAO admin may close a funded treasury with
-no open proposals (hence no bond still held) and withdraw the remainder
-— including any forfeited bond halves — exactly once.
+spent + reserved <= cap. Adjudication is only possible strictly before
+the proposal deadline: at or after `expires_at` it reverts (checked
+before consensus and again before settlement), so a verdict can never
+settle late or dodge the expiry bond split; the only paths left are
+cancel and permissionless expiry. The DAO admin may request closure of
+a funded treasury at any time: status CLOSING stops every new proposal
+immediately, so fresh proposals cannot grief closure forever, while
+already-open proposals still adjudicate, cancel, or expire normally.
+Once none are open (hence no bond still held) the admin closes the
+treasury and withdraws the remainder — including any forfeited bond
+halves — exactly once.
 
 Roles: admin (creates and funds a treasury, closes it, withdraws the
 remainder), proposer (posts the bond, files and may cancel proposals),
@@ -66,7 +74,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-PROTOCOL = "charterguard-v2"
+PROTOCOL = "charterguard-v3"
 OUTCOMES = ("APPROVE", "REJECT")
 MAX_ID_CHARS = 96
 MAX_CHARTER_CHARS = 6000
@@ -411,7 +419,8 @@ class CharterGuard(gl.Contract):
             "spent": {k: 0 for k in caps},
             "reserved_by_category": {k: 0 for k in caps},
             "open_proposals": 0, "status": "CREATED",
-            "created_at": _now(), "funded_at": 0, "closed_at": 0,
+            "created_at": _now(), "funded_at": 0, "closing_requested_at": 0,
+            "closed_at": 0,
             "withdrawn_at": 0,
         })
         self.treasuries_created = u256(int(self.treasuries_created) + 1)
@@ -442,7 +451,9 @@ class CharterGuard(gl.Contract):
             raise gl.vm.UserError("proposal id already exists")
         t = self._treasury(treasury_id)
         if not t["funded"] or t["status"] != "FUNDED":
-            raise gl.vm.UserError("proposals require a funded, open treasury")
+            raise gl.vm.UserError(
+                "proposals require a funded, open treasury "
+                "(closure requested stops new proposals)")
         category = _check_category(category)
         if category not in t["caps"]:
             raise gl.vm.UserError("unknown category for this treasury")
@@ -522,6 +533,10 @@ class CharterGuard(gl.Contract):
         p = self._proposal(_check_id(proposal_id, "proposal id"))
         if p["status"] != "OPEN":
             raise gl.vm.UserError("proposal already adjudicated")
+        if _now() >= int(p["expires_at"]):
+            raise gl.vm.UserError(
+                "proposal deadline passed; adjudication closed, "
+                "expire the proposal instead")
         t = self._treasury(p["treasury_id"])
         charter = t["charter_text"]
         record = p["reason_text"]
@@ -577,6 +592,11 @@ class CharterGuard(gl.Contract):
             record, filed_clause, amount, recipient)
         outcome = agreed["outcome"]
         now = _now()
+        if now >= int(p["expires_at"]):
+            # Consensus crossed the sealed deadline: settle nothing.
+            raise gl.vm.UserError(
+                "proposal deadline passed during adjudication; "
+                "expire the proposal instead")
         verdict_digest = _digest({
             "proposal_id": p["proposal_id"], "treasury_id": p["treasury_id"],
             "snapshot_sha256": t["snapshot_sha256"],
@@ -729,11 +749,30 @@ class CharterGuard(gl.Contract):
 
     # -- closure and withdrawal -----------------------------------------------------
     @gl.public.write
+    def request_close(self, treasury_id: str) -> None:
+        """Admin starts closure: CLOSING stops new proposals at once.
+
+        Without this, anyone could grief closure forever by filing a
+        fresh bonded proposal whenever the open count neared zero.
+        Already-open proposals are untouched: they still adjudicate
+        (before their deadline), cancel, or expire under the same bond
+        terms. Once none remain open, close_treasury + withdraw finish.
+        """
+        t = self._treasury(_check_id(treasury_id, "treasury id"))
+        if _sender() != t["admin"]:
+            raise gl.vm.UserError("only the DAO admin may request closure")
+        if t["status"] != "FUNDED":
+            raise gl.vm.UserError(
+                "closure can only be requested on a funded, open treasury")
+        t["status"] = "CLOSING"; t["closing_requested_at"] = _now()
+        self._save_treasury(t)
+
+    @gl.public.write
     def close_treasury(self, treasury_id: str) -> None:
         t = self._treasury(_check_id(treasury_id, "treasury id"))
         if _sender() != t["admin"]:
             raise gl.vm.UserError("only the DAO admin may close the treasury")
-        if t["status"] != "FUNDED":
+        if t["status"] not in ("FUNDED", "CLOSING"):
             raise gl.vm.UserError("treasury is not funded and open")
         if int(t["open_proposals"]) != 0:
             raise gl.vm.UserError("treasury has open proposals")

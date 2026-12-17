@@ -1,19 +1,19 @@
 {
- "contract": "0xF9617ca5fe69103545B93ed0d5ad29072EfFe729",
- "treasuryId": "charterguard-console-3",
+ "contract": "0xBEc6CD55c7916257De1153C1579C6FbF23164538",
+ "treasuryId": "charterguard-console-4",
  "charter": "Grants may fund open-source tooling that benefits the whole DAO. Operations may pay for infrastructure the DAO directly uses. The treasury must never fund personal expenses or private travel.",
- "snapshot": "2b60ed6e231cf8fef4acc0d9cb5bb3e9124809da0f89214a8c6182bfea2c1c07",
- "budget": "100000000000000000",
- "tests": "87 / 87",
- "txCount": "24",
- "conservation": "0.1 GEN budget + 0.004 bond forfeits = 0.02 paid out + 0.084 returned + 0 held; bond posted 0.01 = 0.006 refunded + 0.004 forfeited + 0 held. Fresh-recipient delta on APPROVE: exactly +0.02 GEN. Sealed demo terms: TTL 300s, max 2 open / 0.05 GEN reserved per proposer.",
+ "snapshot": "db32092481ab21b47786c4652c4869b18bf00c41982f754e214b257cf97137d7",
+ "budget": "80000000000000000",
+ "tests": "94 / 94",
+ "txCount": "39",
+ "conservation": "v4 closing proof: 0.08 GEN budget + 0.001 bond forfeit = 0.02 paid out + 0.061 returned + 0 held; bond posted 0.004 = 0.003 refunded + 0.001 forfeited + 0 held. request_close stopped new proposals with 2 open; the open grant still APPROVED (+0.02 GEN fresh-recipient delta), late adjudication after the deadline was rejected, then expiry, close and withdraw settled exactly.",
  "caps": {
   "grants": {
    "cap": "60000000000000000",
    "spent": "20000000000000000"
   },
   "ops": {
-   "cap": "40000000000000000",
+   "cap": "20000000000000000",
    "spent": "0"
   }
  },
@@ -66,6 +66,30 @@
    "quote": "(no verdict \u2014 expired after the sealed deadline; early expiry was rejected on-chain)",
    "clause": "Grants may fund open-source tooling that benefits the whole DAO",
    "tx": "0x8bb76b1ef2f46353e153a160c706c58a1f92c3b02e7520566c328f1521cef8bc"
+  },
+  {
+   "title": "cg4-p1 \u00b7 Grant APPROVED during CLOSING \u00b7 0.02 GEN",
+   "outcome": "APPROVE",
+   "paid": "20000000000000000",
+   "recipient": "0x880a5fb3bae28ca1d7f79156e29e2d46d469fbc9",
+   "delta": "+0.02 GEN exactly (fresh wallet, started at 0)",
+   "bond": "0.002 GEN escrowed \u2192 refunded in full",
+   "reason": "Pay the maintainer for the open-source indexer release v2 used by every DAO member.",
+   "quote": "The release is public, MIT licensed, and already deployed for all members.",
+   "clause": "Grants may fund open-source tooling that benefits the whole DAO",
+   "tx": "0xb69103b3a42ed1ee186e31357920cb1eb5f64b49ec38b61440a64c2109240fbf"
+  },
+  {
+   "title": "cg4-late \u00b7 Late adjudication rejected, then EXPIRED \u00b7 0.02 GEN",
+   "outcome": "EXPIRED",
+   "paid": "0",
+   "recipient": "0x880a5fb3bae28ca1d7f79156e29e2d46d469fbc9",
+   "delta": "0 exactly",
+   "bond": "0.002 GEN escrowed \u2192 0.001 refunded / 0.001 forfeited",
+   "reason": "Fund the open-source dashboard release used by every DAO member this quarter.",
+   "quote": "(no verdict \u2014 adjudication at/after expires_at reverts; expired permissionlessly)",
+   "clause": "Grants may fund open-source tooling that benefits the whole DAO",
+   "tx": "0xa77261d13e7c931efbc8a8373138d546b7fbbc52ba5c1486791cf8104d7ffff8"
   }
  ],
  "negatives": [
@@ -103,6 +127,16 @@
    "label": "Withdraw remainder replay",
    "tx": "0xd00cb03654b453ebc9c6238963811004de205407fe9c1501f350d9b00fc39b84",
    "proof": "held 0, conservation intact"
+  },
+  {
+   "label": "Propose during CLOSING (request_close with 2 open)",
+   "tx": "0x5ed2a00afb88fcbba2c7b6499fcda104aa67e2b256c35167fe524c64ed2ac721",
+   "proof": "proposal readback empty; closure cannot be griefed by fresh proposals"
+  },
+  {
+   "label": "Adjudicate after proposal deadline",
+   "tx": "0xf8eca9467692fcd38c71c1d0255da0cf1691c6731e31d98740f70514433504f9",
+   "proof": "proposal stayed OPEN, no verdict; expiry settled the bond split"
   }
  ]
 }

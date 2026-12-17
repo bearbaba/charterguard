@@ -64,8 +64,12 @@ code.
    the bond in full, same transaction, zero-before-transfer. REJECT,
    cancel, and permissionless expiry after the deadline each forfeit
    half the bond to the treasury and refund half.
-6. **Close & withdraw.** Admin closes with no open proposals and no bond
-   still held, withdraws the remainder (incl. forfeited halves) once.
+6. **Close & withdraw.** Admin may `request_close` at any time: status
+   CLOSING stops every new proposal immediately (closure cannot be
+   griefed by fresh proposals) while open proposals still adjudicate
+   (strictly before their deadline — adjudication at/after `expires_at`
+   reverts), cancel, or expire. With none open and no bond held, admin
+   closes and withdraws the remainder (incl. forfeited halves) once.
 
 ## Interface
 
@@ -77,6 +81,7 @@ code.
 | `adjudicate(proposal_id)` | anyone | Consensus verdict + exact settlement + bond |
 | `cancel_proposal(proposal_id)` | proposer | Exit open proposal, half bond forfeited |
 | `expire_proposal(proposal_id)` | anyone, after deadline | Free reserve/cap, half bond forfeited |
+| `request_close(treasury_id)` | admin | CLOSING: stop new proposals, open ones settle normally |
 | `close_treasury(treasury_id)` / `withdraw_remaining(treasury_id)` | admin | Close with nothing open/held, withdraw once |
 | `get_protocol_version()` / `get_bond_terms()` / `required_bond(amount)` / `get_treasury(id)` / `get_proposal(id)` / `get_verdict(id)` / `get_proposer_state(tid, addr)` / `is_fingerprint_locked(fp)` / `get_stats()` | view | Readbacks incl. `conserved` flag |
 
@@ -87,18 +92,23 @@ code.
 ~/workspace/genlayer/portal-venv/bin/genvm-lint check contracts/CharterGuard.py
 ```
 
-87 adversarial tests pass (money boundaries ±1 wei, exact bond ±1 wei,
+94 adversarial tests pass (money boundaries ±1 wei, exact bond ±1 wei,
 caps, concurrent over-commit, proposer open/reserved limits, expiry
 before/after deadline, replay, fabricated quote, wrong clause,
 amount/recipient deviation by a malicious leader, injection delimiters,
-bond-ledger conservation across approve/reject/cancel/expire); lint
-passes (17 methods: 9 view, 8 write). Real consensus verified on
-Studionet by `scripts/deploy_and_demo.py`.
+bond-ledger conservation across approve/reject/cancel/expire, closing
+stops new proposals while open ones settle, adjudication at/after the
+deadline reverts); lint passes (18 methods: 9 view, 9 write). Real
+consensus verified on Studionet by `scripts/deploy_and_demo.py` (v3)
+and `scripts/deploy_v4_close_demo.py` (v4 closing/deadline proof).
 
 ## Live on Studionet
 
-- Contract: [0xF9617ca5fe69103545B93ed0d5ad29072EfFe729](https://explorer-studio.genlayer.com/address/0xF9617ca5fe69103545B93ed0d5ad29072EfFe729)
-- Deploy tx: [0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640](https://explorer-studio.genlayer.com/tx/0x7e8830d975edf7dedf43fbb9733f50689cf5b56c34c1d83cbcc8b81a3b8b4640)
+- Contract (v4, current): [0xBEc6CD55c7916257De1153C1579C6FbF23164538](https://explorer-studio.genlayer.com/address/0xBEc6CD55c7916257De1153C1579C6FbF23164538)
+  — request_close/CLOSING + adjudication-deadline proof, see
+  docs/E2E_EVIDENCE.md v4 section. Console treasury
+  `charterguard-console-4` (0.03 GEN) is open for the web Live Console.
+- Contract (v3, superseded): [0xF9617ca5fe69103545B93ed0d5ad29072EfFe729](https://explorer-studio.genlayer.com/address/0xF9617ca5fe69103545B93ed0d5ad29072EfFe729)
 - Adjudicate cg3-p1 — **APPROVE, exactly 0.02 GEN paid, fresh-recipient
   balance delta +20000000000000000 wei, bond refunded in full**:
   [0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a](https://explorer-studio.genlayer.com/tx/0xc9d94db8855fc757cb358aae0e1eba762b6a1fd81d6da79a086076ef21d9160a)
@@ -113,7 +123,7 @@ Studionet by `scripts/deploy_and_demo.py`.
   finalized transactions. Conservation: 0.1 GEN budget + 0.004 forfeits
   = 0.02 paid + 0.084 returned + 0 held; bond posted 0.01 = refunded
   0.006 + forfeited 0.004 + held 0. A funded console treasury
-  (`charterguard-console-3`, 0.03 GEN, 7-day TTL) stays open for the web
+  (`charterguard-console-4` on v4, 0.03 GEN, 7-day TTL) stays open for the web
   Live Console at https://bearbaba.github.io/charterguard/
 
 ## Limits

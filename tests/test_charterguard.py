@@ -532,4 +532,89 @@ class TestExpiryAndProposerLimit(Base):
         # same proposer, different treasury: fresh allowance
         self.propose(pid="p3",tid="dao-2",reason=REASON_OK+" three")
 
+class TestClosingAndAdjudicationDeadline(Base):
+    """HIGH regressions (independent review v2): request_close/CLOSING
+    stops new proposals so closure cannot be griefed forever, and
+    adjudicate reverts at/after expires_at."""
+    def setUp(self):
+        super().setUp()
+        self.create(ttl=300,max_open=4,reserved_bps=10000); self.fund()
+    def request_close(self,who=ADMIN):
+        stub_genlayer.set_sender(who); stub_genlayer.set_value(0)
+        self.c.request_close("dao-1")
+    def test_request_close_stops_new_proposals_open_one_still_settles(self):
+        self.propose(pid="p1")
+        self.request_close()
+        t=self.assertConserved()
+        self.assertEqual((t["status"],t["open_proposals"]),("CLOSING",1))
+        self.assertEqual(t["closing_requested_at"],T0)
+        with self.assertRaises(Exception):
+            self.propose(pid="p2",reason=REASON_OK+" late",who=STRANGER)
+        self.assertEqual(self.c.get_proposal("p2"),"")
+        # close/withdraw still blocked while p1 open
+        stub_genlayer.set_sender(ADMIN)
+        with self.assertRaises(Exception): self.c.close_treasury("dao-1")
+        with self.assertRaises(Exception): self.c.withdraw_remaining("dao-1")
+        # already-open proposal adjudicates normally during CLOSING
+        stub_genlayer.script_llm(approve(),approve())
+        stub_genlayer.set_sender(STRANGER); self.c.adjudicate("p1")
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(RECIP,AMT),(PROPOSER,BOND)])
+        stub_genlayer.set_sender(ADMIN); self.c.close_treasury("dao-1")
+        self.c.withdraw_remaining("dao-1")
+        t=self.assertConserved()
+        self.assertEqual((t["status"],t["held"],t["paid_out"],t["returned"]),
+                         ("WITHDRAWN",0,AMT,BUDGET-AMT))
+    def test_request_close_admin_only_once_and_funded_only(self):
+        with self.assertRaises(Exception): self.request_close(who=STRANGER)
+        self.assertEqual(self.treasury()["status"],"FUNDED")
+        self.request_close()
+        with self.assertRaises(Exception): self.request_close()
+        self.create(tid="dao-2",ttl=300)
+        stub_genlayer.set_sender(ADMIN)
+        with self.assertRaises(Exception): self.c.request_close("dao-2")
+        with self.assertRaises(Exception): self.c.request_close("nope")
+    def test_closing_then_expiry_then_close_withdraw(self):
+        self.propose(pid="p1"); self.request_close()
+        stub_genlayer.set_now(T0+300)
+        stub_genlayer.set_sender(STRANGER); self.c.expire_proposal("p1")
+        stub_genlayer.set_sender(ADMIN); self.c.close_treasury("dao-1")
+        self.c.withdraw_remaining("dao-1")
+        t=self.assertConserved()
+        self.assertEqual((t["held"],t["returned"]),(0,BUDGET+BOND//2))
+    def test_closing_then_cancel_then_close_withdraw(self):
+        self.propose(pid="p1"); self.request_close()
+        stub_genlayer.set_sender(PROPOSER); self.c.cancel_proposal("p1")
+        stub_genlayer.set_sender(ADMIN); self.c.close_treasury("dao-1")
+        self.c.withdraw_remaining("dao-1")
+        self.assertEqual(self.assertConserved()["returned"],BUDGET+BOND//2)
+    def test_adjudicate_at_expires_at_rejected_nothing_changes(self):
+        self.propose(pid="p1")
+        stub_genlayer.set_now(T0+300)  # exactly expires_at
+        stub_genlayer.script_llm(approve(),approve())
+        stub_genlayer.set_sender(STRANGER)
+        with self.assertRaises(Exception): self.c.adjudicate("p1")
+        t=self.assertConserved()
+        self.assertEqual((t["open_proposals"],t["reserved"],t["bond_held"],t["paid_out"]),
+                         (1,AMT,BOND,0))
+        self.assertEqual(self.c.get_verdict("p1"),"")
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[])
+        # expiry is the remaining path, same bond split
+        self.c.expire_proposal("p1")
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[(PROPOSER,BOND//2)])
+    def test_adjudicate_after_expires_at_rejected(self):
+        self.propose(pid="p1")
+        stub_genlayer.set_now(T0+301)
+        stub_genlayer.script_llm(approve(),approve())
+        stub_genlayer.set_sender(STRANGER)
+        with self.assertRaises(Exception): self.c.adjudicate("p1")
+        self.assertEqual(json.loads(self.c.get_proposal("p1"))["status"],"OPEN")
+        self.assertEqual(stub_genlayer.RUNTIME.transfers,[])
+    def test_adjudicate_one_second_before_deadline_succeeds(self):
+        self.propose(pid="p1")
+        stub_genlayer.set_now(T0+299)
+        stub_genlayer.script_llm(approve(),approve())
+        stub_genlayer.set_sender(STRANGER); self.c.adjudicate("p1")
+        v=json.loads(self.c.get_verdict("p1"))
+        self.assertEqual((v["outcome"],v["paid_wei"]),("APPROVE",AMT))
+
 if __name__=="__main__": unittest.main()
